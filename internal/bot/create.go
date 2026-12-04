@@ -37,7 +37,8 @@ type draft struct {
 	Class string
 	Role  string
 	// Faction is the side the post is for, and Server the game server a
-	// rally gathers on; both start from the profile.
+	// rally gathers on; both start from the profile, except that a dungeon
+	// run starts open to any faction.
 	Faction string
 	Server  string
 	MinGS   int
@@ -160,9 +161,11 @@ func (b *Bot) gameMinGS(d draft) int {
 	return m.GS
 }
 
-// /lfg opens the create panel, in the leader's language; /lfg-abyss opens
-// it for a rally to an Abyss event, open to any class until the leader
-// says otherwise, and with no limit on its size.
+// /lfg opens the create panel, in the leader's language, open to any
+// faction until the leader picks one; /lfg-abyss opens it for a rally to
+// an Abyss event, on the faction from the profile (a rally needs one),
+// open to any class until the leader says otherwise, and with no limit on
+// its size.
 func (b *Bot) cmdLFG(i *discordgo.Interaction, abyss bool) error {
 	userID, _ := interactionUser(i)
 	l := lang(i)
@@ -176,10 +179,10 @@ func (b *Bot) cmdLFG(i *discordgo.Interaction, abyss bool) error {
 		return b.reply(i, notice(colorClosed, l.T("draft.nowhere")))
 	}
 	prof, _ := b.store.Profile(userID)
-	d := draft{Abyss: abyss, Missing: 1, Class: prof.ClassID, Role: prof.RoleID, Faction: b.knownFaction(prof.Faction),
+	d := draft{Abyss: abyss, Missing: 1, Class: prof.ClassID, Role: prof.RoleID,
 		Server: prof.Server, Zone: b.timeZone(userID, i.Locale)}
 	if abyss {
-		d.LookingFor = []string{config.AnyID}
+		d.LookingFor, d.Faction = []string{config.AnyID}, b.knownFaction(prof.Faction)
 	}
 	b.putDraft(userID, d)
 	return b.reply(i, b.draftPanel(d, l))

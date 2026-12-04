@@ -539,6 +539,39 @@ func TestDungeonDraftClearsFaction(t *testing.T) {
 	}
 }
 
+// /lfg opens on Any faction even when the profile has one; /lfg-abyss
+// opens on the profile's faction, because a rally needs one.
+func TestNewDraftFaction(t *testing.T) {
+	f := &fakeDiscord{}
+	b := goneBot(t, f)
+	b.drafts = map[string]*draft{}
+	if err := b.store.SetProfile(lfg.Profile{UserID: "someone", Faction: "elyos"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, abyss := range []bool{false, true} {
+		raw := fmt.Sprintf(`{"id":"9","application_id":"8","type":2,"token":"tok","guild_id":"g1","channel_id":"c1","locale":"en-US",
+			"member":{"user":{"id":"someone","username":"someone"},"permissions":"0"},
+			"data":{"id":"1","name":%q,"type":1}}`, draftCommand(abyss))
+		var ic discordgo.InteractionCreate
+		if err := json.Unmarshal([]byte(raw), &ic); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.cmdLFG(ic.Interaction, abyss); err != nil {
+			t.Fatal(err)
+		}
+		d, ok := b.getDraft("someone", abyss)
+		if want := map[bool]string{false: "", true: "elyos"}[abyss]; !ok || d.Faction != want {
+			t.Errorf("abyss %v: the new draft's faction is %q, want %q", abyss, d.Faction, want)
+		}
+		if !abyss {
+			opts := selectOptions(t, b.draftPanel(d, i18n.English), draftID(fieldFaction, false))
+			if opts[0].Value != config.AnyID || !opts[0].Default || slices.ContainsFunc(opts[1:], func(o discordgo.SelectMenuOption) bool { return o.Default }) {
+				t.Errorf("/lfg doesn't open on Any faction: %+v", opts)
+			}
+		}
+	}
+}
+
 // A character name and gear score saved in /profile show on the open runs
 // the player is on, but not on their alt's, nor on a run that ended.
 func TestProfileFollowsToRuns(t *testing.T) {

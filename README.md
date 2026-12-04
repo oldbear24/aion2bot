@@ -23,7 +23,7 @@ It uses Discord's new components:
    - **Missing players**: limited by the mode's party size.
    - **You play**: the leader's role and class, filled in from `/profile`. The leader is listed in the party on the post,
      with their profile's character name and GS. The party is sorted by role: tanks, then DPS, then healers (the order of `roles` in `game.json`).
-   - **Faction** (optional): Elyos or Asmodian, filled in from `/profile`, or *Any faction*. With a faction, only its players
+   - **Faction** (optional): *Any faction*, the default, or Elyos or Asmodian. With a faction, only its players
      can join, and the card shows it next to the difficulty; with *Any faction*, players of both can.
    - **Gear score, time & note** (all optional). The game's GS requirement for the mode is shown as a hint.
      The start is typed like `21.09.2026 10:15`, `21.9. 10:15` or just `10:15` (the next 10:15), in the leader's time zone.
