@@ -35,7 +35,8 @@ const (
 var errNoWebhookPermission = errors.New("no Manage Webhooks permission")
 
 // thread returns the thread under one copy of a post, starting it if
-// needed. started reports a thread that didn't exist before.
+// needed. started reports a thread that didn't exist before; the bot puts
+// the post's buttons in it first.
 func (b *Bot) thread(p lfg.Post, ref lfg.MessageRef) (threadID string, started bool, err error) {
 	if ref.Thread {
 		return ref.MessageID, false, nil
@@ -44,7 +45,21 @@ func (b *Bot) thread(p lfg.Post, ref lfg.MessageRef) (threadID string, started b
 		return "", false, err
 	}
 	b.store.SetThread(p.ID, ref.MessageID)
+	b.sendThreadButtons(p.ID, ref.GuildID, threadID)
 	return threadID, true, nil
+}
+
+// sendThreadButtons posts a post's buttons in a thread the bot just started
+// under one of its copies (see threadButtons).
+func (b *Bot) sendThreadButtons(postID, guildID, threadID string) {
+	id, err := b.send(threadID, threadButtons(postID, b.guildLang(guildID)), noMentions)
+	if err != nil {
+		if restCode(err) != discordgo.ErrCodeMissingPermissions {
+			log.Printf("send the buttons of post %s to thread %s: %v", postID, threadID, err)
+		}
+		return
+	}
+	b.store.AddReply(postID, lfg.MessageRef{GuildID: guildID, ChannelID: threadID, MessageID: id})
 }
 
 // announce posts a note in the thread under every copy of a post, made

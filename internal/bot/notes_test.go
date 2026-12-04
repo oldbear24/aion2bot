@@ -3,6 +3,7 @@ package bot
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -317,5 +318,45 @@ func TestLeavingIsToldInTheThreadWithoutAPing(t *testing.T) {
 	b.syncWG.Wait()
 	if notes := sentTo(f, "m1"); len(notes) != 2 {
 		t.Errorf("a second leave was told: %q", notes)
+	}
+}
+
+// Discord shows the card again at the top of its thread, but its buttons
+// can't be pressed there. So a thread the bot starts opens with the post's
+// buttons: once, in the server's language, pinging nobody, and they go
+// with the post.
+func TestANewThreadOpensWithThePostsButtons(t *testing.T) {
+	f := &fakeDiscord{answer: func(call string) (int, string) {
+		if call == "POST /channels/m1/messages" {
+			return http.StatusOK, `{"id":"b1"}`
+		}
+		return http.StatusOK, "{}"
+	}}
+	b := goneBot(t, f)
+	p := postWithCard(t, b)
+	b.startThreads(p, p.Messages)
+
+	sent := sentTo(f, "m1")
+	if !f.made("POST /channels/c1/messages/m1/threads") || len(sent) != 1 || !isThreadButtons(sent[0]) {
+		t.Fatalf("the thread opens with %q: %v", sent, f.calls)
+	}
+	if len(pinged(t, sent[0])) != 0 || !strings.Contains(sent[0], i18n.Czech.T("card.manage")) {
+		t.Errorf("the buttons ping someone, or aren't in Czech: %s", sent[0])
+	}
+	for _, action := range []string{actJoin, actLeave, actManage} {
+		if !strings.Contains(sent[0], customID(action, p.ID)) {
+			t.Errorf("no %s button: %s", action, sent[0])
+		}
+	}
+
+	p, _ = b.store.Post(p.ID)
+	b.startThreads(p, p.Messages)
+	if sent := sentTo(f, "m1"); len(sent) != 1 {
+		t.Errorf("a thread that was there got the buttons again: %q", sent)
+	}
+	if !slices.ContainsFunc(b.store.AllMessages(p.ID), func(m lfg.MessageRef) bool {
+		return m.ChannelID == "m1" && m.MessageID == "b1"
+	}) {
+		t.Error("the buttons aren't kept with the post, to go with it")
 	}
 }

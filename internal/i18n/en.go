@@ -156,6 +156,7 @@ var en = map[string]string{
 	"leave.done":             "You left the **%s** post.",
 
 	// Notes in the thread under a post.
+	"thread.buttons":        "-# The buttons on the post above only work in the channel. Here they are for the thread:",
 	"thread.join_title":     "### ✋ New player",
 	"thread.join":           "%s, a player wants to join your %s run:",
 	"thread.join_hint":      "Accept players with ⚙️ **Manage** on the post.",

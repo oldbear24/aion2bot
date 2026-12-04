@@ -205,6 +205,24 @@ func (b *Bot) handOverNote(before, after lfg.Post, stayed bool, byGuild, guildID
 	)
 }
 
+// threadButtons are the card's Join, Leave and Manage, posted first in the
+// thread under a post. Discord shows the card again at the top of the
+// thread, but its buttons can't be pressed there.
+//
+// They never change: the handlers go by the post as it is, and once the post
+// ends its threads are archived, so nothing in them can be pressed until it
+// is reopened. They sit outside a box, unlike the card's, so a click on them
+// after the post is gone isn't taken for one on a card left behind (see
+// findCard).
+func threadButtons(postID string, l i18n.Lang) []discordgo.MessageComponent {
+	return []discordgo.MessageComponent{
+		text(l.T("thread.buttons")),
+		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+			joinButton(postID, l), leaveButton(postID, l), manageButton(postID, true, l),
+		}},
+	}
+}
+
 // manageButton opens the leader's panel. It is grey where everyone sees
 // it, on the card and in the threads, and green where only the leader
 // does.

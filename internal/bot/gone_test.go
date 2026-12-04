@@ -367,7 +367,7 @@ func TestACardLeftBehindByALastingLossOfAccess(t *testing.T) {
 }
 
 // Elsewhere the post's buttons only say it is gone: the panels only the
-// clicker sees, and the notes in a thread, which aren't its card.
+// clicker sees, and the notes and buttons in a thread, which aren't its card.
 func TestClickElsewhereOnAGonePostOnlyAnswers(t *testing.T) {
 	const id = "gadrd3"
 	manage := manageButton(id, false, i18n.Czech)
@@ -386,6 +386,8 @@ func TestClickElsewhereOnAGonePostOnlyAnswers(t *testing.T) {
 		"DM": {actManage, discordgo.MessageFlagsIsComponentsV2, []discordgo.MessageComponent{
 			container(colorOpen, text("note"), manageRow(id, i18n.Czech)),
 		}},
+		// The same Join as the card's, but no card.
+		"thread buttons": {actJoin, discordgo.MessageFlagsIsComponentsV2, threadButtons(id, i18n.Czech)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeDiscord{answer: func(string) (int, string) { return http.StatusNoContent, "" }}

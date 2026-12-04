@@ -282,6 +282,30 @@ func sentTo(f *fakeDiscord, channelID string) []string {
 	return out
 }
 
+// notesIn lists the notes the bot posted in a thread: what sentTo lists,
+// without the post's buttons that open each thread it starts.
+func notesIn(f *fakeDiscord, threadID string) []string {
+	var out []string
+	for _, body := range sentTo(f, threadID) {
+		if !isThreadButtons(body) {
+			out = append(out, body)
+		}
+	}
+	return out
+}
+
+// isThreadButtons reports whether a message the bot sent is the post's
+// buttons at the top of a thread, in any language.
+func isThreadButtons(body string) bool {
+	for _, l := range i18n.Langs {
+		raw, _ := json.Marshal(l.T("thread.buttons"))
+		if strings.Contains(body, `"content":`+string(raw)) {
+			return true
+		}
+	}
+	return false
+}
+
 func lastAnswer(f *fakeDiscord) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -317,7 +341,7 @@ func TestInviteFlow(t *testing.T) {
 	if dms := sentTo(f, "dm"); len(dms) != 1 || !strings.Contains(dms[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation by DM: %q", dms)
 	}
-	notes := sentTo(f, "m1")
+	notes := notesIn(f, "m1")
 	if len(notes) != 1 || len(pinged(t, notes[0])) != 0 || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation in the thread: %q", notes)
 	}
@@ -337,7 +361,7 @@ func TestInviteFlow(t *testing.T) {
 	if !p.InParty("U") || p.Missing != 1 || len(p.Invites) != 0 || !slices.Contains(p.Pinged, "U") || !slices.Contains(p.Pinged, "L") {
 		t.Fatalf("after the invited player joined: %+v", p)
 	}
-	notes = sentTo(f, "m1")
+	notes = notesIn(f, "m1")
 	if len(notes) != 2 || !strings.Contains(notes[1], `"users":["L"]`) || !strings.Contains(notes[1], "Pozvánka přijata") {
 		t.Errorf("the leader's note: %q", notes)
 	}
@@ -364,7 +388,7 @@ func TestInviteFlow(t *testing.T) {
 
 	// Invited again, the player has the invitation back, without a second
 	// message: withdrawing and inviting is no way to keep messaging someone.
-	dmsBefore, notesBefore := len(sentTo(f, "dm")), len(sentTo(f, "m1"))
+	dmsBefore, notesBefore := len(sentTo(f, "dm")), len(notesIn(f, "m1"))
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L", fmt.Sprintf(`{"custom_id":%q,"component_type":5,
 		"values":["W"],"resolved":{"users":{"W":{"id":"W","username":"wes"}}}}`, customID(actInvite, p.ID))))
 	if p, _ = b.store.Post(p.ID); !p.IsInvited("W") {
@@ -373,7 +397,7 @@ func TestInviteFlow(t *testing.T) {
 	if answer := lastAnswer(f); !strings.Contains(answer, "wes") {
 		t.Errorf("the panel doesn't say whom it invited again:\n%s", answer)
 	}
-	if dms, notes := len(sentTo(f, "dm")), len(sentTo(f, "m1")); dms != dmsBefore || notes != notesBefore {
+	if dms, notes := len(sentTo(f, "dm")), len(notesIn(f, "m1")); dms != dmsBefore || notes != notesBefore {
 		t.Errorf("inviting again sent %d DMs and %d notes", dms-dmsBefore, notes-notesBefore)
 	}
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L", fmt.Sprintf(`{"custom_id":%q,"component_type":3,
@@ -439,7 +463,7 @@ func TestCopyFlow(t *testing.T) {
 	if old, _ := b.store.Post(src.ID); old.Note != "old note" || !old.Active() || len(old.People()) != 3 {
 		t.Errorf("the old post changed: %+v", old)
 	}
-	notes := sentTo(f, c.Messages[0].MessageID)
+	notes := notesIn(f, c.Messages[0].MessageID)
 	if len(notes) != 1 || !strings.Contains(notes[0], `"users":["T"]`) || !strings.Contains(notes[0], customID(actLeave, c.ID)) {
 		t.Errorf("the note in the copy's thread: %q", notes)
 	}
@@ -457,7 +481,7 @@ func TestCopyFlow(t *testing.T) {
 	if len(runs) != 3 || len(runs[2].People()) != 1 || runs[2].Missing != src.Missing+1 {
 		t.Fatalf("copy with nobody: %+v", runs)
 	}
-	if len(sentTo(f, runs[2].Messages[0].MessageID)) != 0 || len(sentTo(f, "dm")) != before {
+	if len(notesIn(f, runs[2].Messages[0].MessageID)) != 0 || len(sentTo(f, "dm")) != before {
 		t.Error("a copy with nobody on it told someone")
 	}
 }

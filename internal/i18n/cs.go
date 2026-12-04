@@ -164,6 +164,7 @@ var cs = map[string]string{
 	"leave.done":             "Už nejsi v náboru **%s**.",
 
 	// Notes in the thread under a post.
+	"thread.buttons":        "-# Tlačítka náboru nahoře fungují jen v kanálu. Tady jsou pro vlákno:",
 	"thread.join_title":     "### ✋ Nový hráč",
 	"thread.join":           "%s, do tvého náboru %s se chce přidat hráč:",
 	"thread.join_hint":      "Hráče přijmeš přes ⚙️ **Spravovat** u náboru.",

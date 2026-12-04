@@ -447,7 +447,7 @@ func TestPlayersWhoCantBeFoundJoinAgain(t *testing.T) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for n, c := range f.calls {
-		if c == "POST /channels/m1/messages" || c == "PATCH /webhooks/8/tok/messages/@original" {
+		if c == "POST /channels/m1/messages" && !isThreadButtons(f.bodies[n]) || c == "PATCH /webhooks/8/tok/messages/@original" {
 			if !strings.Contains(f.bodies[n], "**Medil**") || !strings.Contains(f.bodies[n], "**HachaCZ**") {
 				t.Errorf("%s doesn't name them:\n%s", c, f.bodies[n])
 			}

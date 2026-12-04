@@ -151,7 +151,7 @@ func TestPlayersWhoPickedDMsGetTheirPingsByDM(t *testing.T) {
 	// The leader hears about the first player by DM, with Manage; the note
 	// in the thread pings nobody.
 	join("U", "gladiator|tank")
-	notes := sentTo(f, "m1")
+	notes := notesIn(f, "m1")
 	if len(notes) != 1 || len(pinged(t, notes[0])) != 0 {
 		t.Fatalf("the note in the thread: %q", notes)
 	}
@@ -163,7 +163,7 @@ func TestPlayersWhoPickedDMsGetTheirPingsByDM(t *testing.T) {
 	join("V", "sorcerer|dps")
 	accept("V")
 	accept("U")
-	notes = sentTo(f, "m1")
+	notes = notesIn(f, "m1")
 	if len(notes) != 3 || len(pinged(t, notes[1])) != 0 || !slices.Equal(pinged(t, notes[2]), []string{"U"}) {
 		t.Fatalf("the notes in the thread: %q", notes)
 	}
@@ -176,7 +176,7 @@ func TestPlayersWhoPickedDMsGetTheirPingsByDM(t *testing.T) {
 
 	// The reminder pings T and U in the thread, and goes to L and V by DM.
 	b.remind(p.ID)
-	notes = sentTo(f, "m1")
+	notes = notesIn(f, "m1")
 	if len(notes) != 4 || !slices.Equal(pinged(t, notes[3]), []string{"T", "U"}) {
 		t.Fatalf("the reminder in the thread: %q", notes)
 	}
@@ -209,7 +209,7 @@ func TestInvitationsGoByDMToEveryone(t *testing.T) {
 		}
 	}
 	// The note in the thread pings only R, whose DM didn't go through.
-	notes := sentTo(f, "m1")
+	notes := notesIn(f, "m1")
 	if len(notes) != 1 || !slices.Equal(pinged(t, notes[0]), []string{"R"}) || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation in the thread: %q", notes)
 	}
@@ -237,7 +237,7 @@ func TestPingsInBatchesGoByDMWhereTheyShould(t *testing.T) {
 	dm := func(guildID, userID string) bool { return b.dm(userID, text("news from "+guildID)) }
 
 	b.pingInBatches(p, map[string][]string{"g1": {"A", "B", "C"}, "g2": {"D", "E", "F"}}, note, dm)
-	notes := sentTo(f, "m1")
+	notes := notesIn(f, "m1")
 	if len(notes) != 1 || !slices.Equal(pinged(t, notes[0]), []string{"A", "C"}) {
 		t.Fatalf("the note in the thread: %q", notes)
 	}
@@ -252,7 +252,7 @@ func TestPingsInBatchesGoByDMWhereTheyShould(t *testing.T) {
 	// With every ping gone by DM, the first note still goes to the threads.
 	noted = nil
 	b.pingInBatches(p, map[string][]string{"g1": {"B"}}, note, dm)
-	if notes := sentTo(f, "m1"); len(notes) != 2 || len(pinged(t, notes[1])) != 0 || len(noted) != 1 || len(noted[0]) != 0 {
+	if notes := notesIn(f, "m1"); len(notes) != 2 || len(pinged(t, notes[1])) != 0 || len(noted) != 1 || len(noted[0]) != 0 {
 		t.Errorf("the note with nobody to ping: %q, noted %v", notes, noted)
 	}
 }
