@@ -9,6 +9,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"aion2bot/internal/config"
 	"aion2bot/internal/i18n"
 	"aion2bot/internal/lfg"
 )
@@ -61,6 +62,55 @@ func TestManagePanelChangesLookingForAndHandsOver(t *testing.T) {
 	}
 	if _, buttons := noteParts(t, b.handOverPanel(p, "nobody", true, i18n.English)); len(buttons) != 0 {
 		t.Error("hand over to someone not in the party can be confirmed")
+	}
+}
+
+// Manage changes the faction: a dungeon run may open to any, a rally stays
+// with one. The threads hear about it.
+func TestManagePanelChangesFaction(t *testing.T) {
+	b := testBot(t)
+	p, _ := notePost()
+	r := rally(10, 3)
+	r.Faction = "asmodian"
+
+	opts := selectOptions(t, b.managePanel(p, i18n.English), customID(actFaction, p.ID))
+	if len(opts) != 3 || opts[0].Value != config.AnyID || !opts[0].Default || opts[1].Default || opts[2].Default {
+		t.Errorf("dungeon faction menu %+v", opts)
+	}
+	p.Faction = "elyos"
+	opts = selectOptions(t, b.managePanel(p, i18n.English), customID(actFaction, p.ID))
+	if opts[0].Default || !slices.ContainsFunc(opts, func(o discordgo.SelectMenuOption) bool { return o.Value == "elyos" && o.Default }) {
+		t.Errorf("dungeon faction menu for elyos %+v", opts)
+	}
+	opts = selectOptions(t, b.managePanel(r, i18n.English), customID(actFaction, r.ID))
+	if len(opts) != 2 || slices.ContainsFunc(opts, func(o discordgo.SelectMenuOption) bool { return o.Value == config.AnyID }) ||
+		!slices.ContainsFunc(opts, func(o discordgo.SelectMenuOption) bool { return o.Value == "asmodian" && o.Default }) {
+		t.Errorf("rally faction menu %+v", opts)
+	}
+
+	for _, l := range i18n.Langs {
+		changed := p
+		changed.Faction = "asmodian"
+		texts, _ := noteParts(t, b.changesNote(p, changed, "g1", l))
+		if !strings.Contains(texts, "Asmodian") || strings.Contains(texts, "Elyos") || strings.Contains(texts, "%!") {
+			t.Errorf("%s changes note for the faction:\n%s", l, texts)
+		}
+		changed.Faction = ""
+		texts, _ = noteParts(t, b.changesNote(p, changed, "g1", l))
+		if !strings.Contains(texts, "👥") || !strings.Contains(texts, l.T("draft.faction_any")) {
+			t.Errorf("%s changes note for any faction:\n%s", l, texts)
+		}
+		// The panel says when a rally lost its game server.
+		done := l.T("side.server_cleared", "Siel")
+		if raw := jsonOf(t, b.managePanelSaying(r, done, l)); !strings.Contains(raw, "Siel") || strings.Contains(raw, "%!") {
+			t.Errorf("%s panel doesn't say the server was cleared", l)
+		}
+	}
+
+	// Without factions in game.json, there's nothing to pick.
+	b.game.Factions = nil
+	if slices.Contains(selectIDs(t, b.managePanel(p, i18n.English)), customID(actFaction, p.ID)) {
+		t.Error("faction menu without factions")
 	}
 }
 

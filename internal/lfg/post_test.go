@@ -389,6 +389,37 @@ func TestSetLookingForAndHide(t *testing.T) {
 	}
 }
 
+func TestSetFaction(t *testing.T) {
+	p := newPost(1)
+	p.Applicants = []Player{{UserID: "a"}}
+	if err := p.SetFaction("elyos"); err != nil || p.Faction != "elyos" || len(p.Applicants) != 1 {
+		t.Fatalf("dungeon post for elyos: %v, %+v", err, p)
+	}
+	if err := p.SetFaction(""); err != nil || p.Faction != "" {
+		t.Fatalf("dungeon post open to any faction: %v, %+v", err, p)
+	}
+
+	// Each game server holds one faction: a rally that changes sides no
+	// longer names its server.
+	r := Post{LeaderID: "leader", Status: StatusOpen, Rally: true, Faction: "elyos", Server: "Siel"}
+	if err := r.SetFaction("elyos"); err != nil || r.Server != "Siel" {
+		t.Fatalf("rally kept its faction, server %q: %v", r.Server, err)
+	}
+	if err := r.SetFaction("asmodian"); err != nil || r.Faction != "asmodian" || r.Server != "" {
+		t.Fatalf("rally changed sides: %v, %+v", err, r)
+	}
+	// A rally that named no faction yet keeps its server.
+	r.Faction, r.Server = "", "Zikel"
+	if err := r.SetFaction("asmodian"); err != nil || r.Server != "Zikel" {
+		t.Fatalf("rally given its first faction, server %q: %v", r.Server, err)
+	}
+
+	p.Close(StatusClosed, time.Now())
+	if err := p.SetFaction("elyos"); !errors.Is(err, ErrNotOpen) || p.Faction != "" {
+		t.Fatalf("change an ended post's faction: %v, %q", err, p.Faction)
+	}
+}
+
 func TestShowCharacter(t *testing.T) {
 	p := newPost(3)
 	p.LeaderChar, p.LeaderGS = "Main", 3000

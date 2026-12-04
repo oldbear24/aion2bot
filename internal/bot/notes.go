@@ -135,6 +135,13 @@ func (b *Bot) changesNote(before, after lfg.Post, guildID string, l i18n.Lang) d
 	if !slices.Equal(before.LookingFor, after.LookingFor) {
 		lines = append(lines, l.T("thread.looking", b.lookingForList(after.LookingFor, l)))
 	}
+	if before.Faction != after.Faction {
+		icon, name := "👥", l.T("draft.faction_any")
+		if f, ok := b.game.Faction(after.Faction); ok {
+			icon, name = f.Emoji, f.Name
+		}
+		lines = append(lines, strings.TrimSpace(l.T("thread.faction", icon, name)))
+	}
 	if before.Server != after.Server {
 		lines = append(lines, serverSummary(after.Server, l))
 	}

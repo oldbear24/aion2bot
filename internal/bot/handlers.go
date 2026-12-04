@@ -60,6 +60,8 @@ func (b *Bot) onComponent(i *discordgo.Interaction, action, postID string, value
 		return b.onBlock(i, p, values, action == actNetBlock)
 	case actLooking:
 		return b.onLookingFor(i, p, values)
+	case actFaction:
+		return b.onFaction(i, p, first(values))
 	case actCopy:
 		return b.showModal(i, b.copyModal(p, b.timeZone(userID, i.Locale), l))
 	case actInvite:
@@ -174,6 +176,38 @@ func (b *Bot) onLookingFor(i *discordgo.Interaction, before lfg.Post, values []s
 	ids := b.normalizeLookingFor(values, before.LookingFor)
 	p, err := b.leaderChange(i, before.ID, func(p *lfg.Post) error { return p.SetLookingFor(ids) })
 	if p.ID != "" && !slices.Equal(before.LookingFor, p.LookingFor) {
+		b.announceChanges(before, p)
+	}
+	return err
+}
+
+// onFaction changes the faction a post is for, from the manage panel. A
+// dungeon run may open to any faction; a rally stays with one. Players
+// already on it stay; the threads hear about it. A rally that changes sides
+// loses its game server, as each server holds one faction, and the panel
+// says so.
+func (b *Bot) onFaction(i *discordgo.Interaction, before lfg.Post, value string) error {
+	l := lang(i)
+	faction := b.knownFaction(value)
+	if faction == "" && (value != config.AnyID || before.Rally) {
+		return b.update(i, b.managePanel(before, l))
+	}
+	p, err := b.store.UpdatePost(before.ID, func(p *lfg.Post) error { return p.SetFaction(faction) })
+	switch {
+	case errors.Is(err, lfg.ErrNotFound):
+		return b.update(i, notice(colorClosed, errorText(err, l)))
+	case err != nil:
+		// It ended meanwhile; show it as it is.
+		return b.update(i, b.managePanel(p, l))
+	}
+	b.scheduleSync(p.ID)
+	done := ""
+	if before.Server != "" && p.Server == "" {
+		done = l.T("side.server_cleared", escape(before.Server))
+	}
+	err = b.update(i, b.managePanelSaying(p, done, l))
+	if p.Faction != before.Faction {
+		b.rememberSide(p.LeaderID, p.Faction, "")
 		b.announceChanges(before, p)
 	}
 	return err
@@ -577,7 +611,7 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 // without pinging anyone.
 func (b *Bot) announceChanges(before, after lfg.Post) {
 	if before.StartAt.Equal(after.StartAt) && before.MinGS == after.MinGS && before.Note == after.Note &&
-		slices.Equal(before.LookingFor, after.LookingFor) && before.Server == after.Server {
+		slices.Equal(before.LookingFor, after.LookingFor) && before.Faction == after.Faction && before.Server == after.Server {
 		return
 	}
 	b.learnMembers(after, after.GuildIDs())

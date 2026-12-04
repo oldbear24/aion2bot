@@ -40,7 +40,7 @@ It uses Discord's new components:
      The leader is pinged once, for the first player, like on any run.
    - Once a rally with a size is full, new players join as reserves and move up in the order they came, whatever their role,
      when a spot opens or the leader raises the size.
-   - **Manage** removes players (the latest 25 to join, in a bigger rally), changes the group size, the gear score, start and note,
+   - **Manage** removes players (the latest 25 to join, in a bigger rally), changes the group size, the faction, the gear score, start and note,
      or the event (🗺️, among the Abyss events only), and closes, deletes or reopens the post.
    - The reminder before a planned start mentions everyone in the rally by name, 50 to a message, as the roster on a big rally can't list them all.
    - Rallies count towards `max_runs_per_leader`, show up in `/lfg-find`, `/lfg-notify` and `/lfg-stats`, and get a thread like any run.
@@ -65,6 +65,9 @@ It uses Discord's new components:
    adjust the missing count when someone joins outside the bot, **Close** the post, or **Delete** it from every server right away.
    A changed start moves the expiry with it, and the threads get a note of what changed.
    - **Looking for** changes the roles and classes the post asks for, without reposting. Players already on it stay; the threads get a note.
+   - **Faction** changes whom the post is for, in the same way: *Any faction*, Elyos or Asmodian, and for a rally one of the two.
+     Players already on it stay; the threads get a note. A rally that changes sides drops its game server, as each server holds one faction,
+     and the panel says so; ✏️ takes the new one.
    - **Hand over** makes an accepted party member the leader: the old leader stays in the party in their place, or leaves it,
      freeing the slot for a reserve as when anyone leaves. The new leader gets **Manage**, is pinged in the thread, and the thread names follow.
      The post now belongs to the server the new leader joined from. They need room under `max_runs_per_leader`.

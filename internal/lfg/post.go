@@ -535,6 +535,20 @@ func (p *Post) SetLookingFor(ids []string) error {
 	return nil
 }
 
+// SetFaction changes the faction an active post is for; empty opens it to
+// any. Players already on it stay. Each game server holds one faction, so
+// a rally that changes sides no longer names its server.
+func (p *Post) SetFaction(faction string) error {
+	if !p.Active() {
+		return ErrNotOpen
+	}
+	if p.Rally && p.Faction != "" && faction != p.Faction {
+		p.Server = ""
+	}
+	p.Faction = faction
+	return nil
+}
+
 // SetServer changes the game server a rally gathers on.
 func (p *Post) SetServer(server string) error {
 	switch {

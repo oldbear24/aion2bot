@@ -51,6 +51,7 @@ const (
 	actMoveYes   = "moveyes"
 	actSize      = "size"
 	actLooking   = "looking"
+	actFaction   = "faction"
 	// The button on a card whose post the bot lost.
 	actRestore = "restore"
 	// The handover carries the new leader after the post's ID, and on the
@@ -419,20 +420,7 @@ func (b *Bot) draftPanel(d draft, l i18n.Lang) discordgo.MessageComponent {
 		selectRow(id(fieldPlays), l.T("draft.plays_ph"), 1,
 			b.choiceOptions(b.game.Choices([]string{config.AnyID}), profileChoice(lfg.Profile{ClassID: d.Class, RoleID: d.Role}))),
 	)
-	if len(b.game.Factions) > 0 {
-		if d.Abyss {
-			comps = append(comps,
-				text(l.T("draft.faction")),
-				selectRow(id(fieldFaction), l.T("draft.faction_ph"), 1, b.factionOptions(d.Faction)))
-		} else {
-			// A dungeon run can leave the faction open to anyone.
-			anyFaction := discordgo.SelectMenuOption{Label: l.T("draft.faction_any"), Value: config.AnyID,
-				Description: l.T("draft.faction_any_desc"), Emoji: emoji("👥"), Default: b.knownFaction(d.Faction) == ""}
-			comps = append(comps,
-				text(l.T("draft.faction_optional")),
-				selectRow(id(fieldFaction), l.T("draft.faction_ph"), 1, append([]discordgo.SelectMenuOption{anyFaction}, b.factionOptions(d.Faction)...)))
-		}
-	}
+	comps = append(comps, b.factionMenu(id(fieldFaction), d.Faction, d.Abyss, l)...)
 	comps = append(comps, divider())
 
 	start := startText(d.StartAt, "", l)
@@ -469,6 +457,27 @@ func sizeOptions(selected, least int, l i18n.Lang) []discordgo.SelectMenuOption 
 		}
 	}
 	return opts
+}
+
+// factionMenu picks the faction a post is for, in the /lfg panel and in
+// Manage. A dungeon run may stay open to any faction; a rally, where the
+// factions fight, is for one. Without factions in game.json, there's none.
+func (b *Bot) factionMenu(id, selected string, rally bool, l i18n.Lang) []discordgo.MessageComponent {
+	if len(b.game.Factions) == 0 {
+		return nil
+	}
+	if rally {
+		return []discordgo.MessageComponent{
+			text(l.T("draft.faction")),
+			selectRow(id, l.T("draft.faction_ph"), 1, b.factionOptions(selected)),
+		}
+	}
+	anyFaction := discordgo.SelectMenuOption{Label: l.T("draft.faction_any"), Value: config.AnyID,
+		Description: l.T("draft.faction_any_desc"), Emoji: emoji("👥"), Default: b.knownFaction(selected) == ""}
+	return []discordgo.MessageComponent{
+		text(l.T("draft.faction_optional")),
+		selectRow(id, l.T("draft.faction_ph"), 1, append([]discordgo.SelectMenuOption{anyFaction}, b.factionOptions(selected)...)),
+	}
 }
 
 // needsFaction reports whether a draft still has to say which faction it
@@ -699,7 +708,7 @@ func (b *Bot) manageView(p lfg.Post, done string, invites []discordgo.MessageCom
 		comps = append(comps, selectRow(customID(actKick, p.ID), l.T("manage.kick_ph"),
 			len(all), b.playerOptions(p, all, l)))
 	}
-	comps = append(comps, b.lookingAndHandOver(p, l)...)
+	comps = append(comps, b.whomMenus(p, l)...)
 	comps = append(comps, invites...)
 	comps = append(comps,
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
@@ -735,7 +744,7 @@ func (b *Bot) rallyControls(p lfg.Post, invites []discordgo.MessageComponent, co
 		all = all[max(0, len(all)-maxSelectValues):]
 		comps = append(comps, selectRow(customID(actKick, p.ID), l.T("manage.abyss_kick_ph"), len(all), b.playerOptions(p, all, l)))
 	}
-	comps = append(comps, b.lookingAndHandOver(p, l)...)
+	comps = append(comps, b.whomMenus(p, l)...)
 	comps = append(comps,
 		text(l.T("draft.size")),
 		selectRow(customID(actSize, p.ID), l.T("draft.size_ph"), 1, sizeOptions(p.Size, len(p.Party()), l)))
@@ -755,14 +764,15 @@ func (b *Bot) rallyControls(p lfg.Post, invites []discordgo.MessageComponent, co
 	)
 }
 
-// lookingAndHandOver are the menus that change whom an open post is
-// looking for and hand it over to a party member. A rally offers the first
-// 25 to join, who have been with it the longest.
-func (b *Bot) lookingAndHandOver(p lfg.Post, l i18n.Lang) []discordgo.MessageComponent {
+// whomMenus are the menus that change whom an open post is looking for and
+// which faction it is for, and hand it over to a party member. A rally
+// offers the first 25 to join, who have been with it the longest.
+func (b *Bot) whomMenus(p lfg.Post, l i18n.Lang) []discordgo.MessageComponent {
 	comps := []discordgo.MessageComponent{
 		text(l.T("draft.looking")),
 		selectRow(customID(actLooking, p.ID), l.T("draft.looking_ph"), maxSelectValues, b.lookingForOptions(p.LookingFor, l)),
 	}
+	comps = append(comps, b.factionMenu(customID(actFaction, p.ID), p.Faction, p.Rally, l)...)
 	if len(p.Accepted) > 0 {
 		comps = append(comps, b.handOverMenu(p, l.T("manage.hand_ph"), l))
 	}
