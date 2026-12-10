@@ -42,8 +42,8 @@ var (
 	// server, each if there is one.
 	cardMember = regexp.MustCompile("^(?:(\\S+) )?(?:(\\S+) )?(?:<@(\\d+)>|\\*\\*(.+?)\\*\\*)" +
 		"(?: · `([^`]*)`)?(?: — (.+?))?(?: · GS ([\\d,.\\x{a0} ]+))?(?: · \\*(.+)\\*)?$")
-	// One role of what roleLimitsLine writes: "🟩 Healer 1/2".
-	cardLimit = regexp.MustCompile(`^(.+) \d+/(\d+)$`)
+	// One role of what roleNeedsLine writes: "🟩 Healer 1/2".
+	cardNeed = regexp.MustCompile(`^(.+) \d+/(\d+)$`)
 )
 
 // cardRead is what a card says about its post. Its people have an ID where
@@ -214,7 +214,7 @@ func (b *Bot) readCard(comps []discordgo.MessageComponent, postID string) (cardR
 		}
 	}
 	if !r.post.Rally {
-		r.post.RoleLimits = b.readRoleLimits(texts[1])
+		r.post.RoleNeeds = b.readRoleNeeds(texts[1])
 	}
 	for _, t := range texts[2:] {
 		if note, ok := strings.CutPrefix(t, "> "); ok {
@@ -342,24 +342,24 @@ func (b *Bot) wantNamed(item string) (string, bool) {
 // hasName reports whether s is a name, after the emoji that may come first.
 func hasName(s, name string) bool { return s == name || strings.HasSuffix(s, " "+name) }
 
-// readRoleLimits reads the role limits off the lines after the start, as
-// roleLimitsLine writes them: "Roles: 🟦 Tank 1/2 · 🟩 Healer 2/2".
-func (b *Bot) readRoleLimits(info string) map[string]int {
-	limits := map[string]int{}
+// readRoleNeeds reads the roles needed off the lines after the start, as
+// roleNeedsLine writes them: "Needed: 🟦 Tank 1/1 · 🟩 Healer 1/2".
+func (b *Bot) readRoleNeeds(info string) map[string]int {
+	needs := map[string]int{}
 	for _, line := range strings.Split(info, "\n")[1:] {
 		for _, part := range strings.Split(line, " · ") {
-			m := cardLimit.FindStringSubmatch(part)
+			m := cardNeed.FindStringSubmatch(part)
 			if m == nil {
 				continue
 			}
 			for _, role := range b.game.Roles {
 				if hasName(m[1], role.Name) {
-					limits[role.ID], _ = strconv.Atoi(m[2])
+					needs[role.ID], _ = strconv.Atoi(m[2])
 				}
 			}
 		}
 	}
-	return lfg.CleanLimits(limits)
+	return lfg.CleanNeeds(needs)
 }
 
 // readRoster reads the sections of rosterText. Their headings differ between

@@ -960,25 +960,25 @@ func TestInvitedPlayersAreRemembered(t *testing.T) {
 	}
 }
 
-func TestRoleLimitsRoundTrip(t *testing.T) {
+func TestRoleNeedsRoundTrip(t *testing.T) {
 	s, _ := openTestStore(t)
 	p := newPost(3)
-	p.RoleLimits = map[string]int{"tank": 1, "healer": 2, "dps": 0}
+	p.RoleNeeds = map[string]int{"tank": 1, "healer": 2, "dps": 0}
 	p, err := s.CreatePost(p, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Post(p.ID)
-	if len(got.RoleLimits) != 2 || got.RoleLimits["tank"] != 1 || got.RoleLimits["healer"] != 2 {
-		t.Errorf("stored limits %v", got.RoleLimits)
+	if len(got.RoleNeeds) != 2 || got.RoleNeeds["tank"] != 1 || got.RoleNeeds["healer"] != 2 {
+		t.Errorf("stored needs %v", got.RoleNeeds)
 	}
-	got, _ = s.UpdatePost(p.ID, func(p *Post) error { return p.SetRoleLimits(nil) })
-	if got, _ = s.Post(got.ID); got.RoleLimits != nil {
-		t.Errorf("limits after clearing them: %v", got.RoleLimits)
+	got, _ = s.UpdatePost(p.ID, func(p *Post) error { return p.SetRoleNeeds(nil, nil) })
+	if got, _ = s.Post(got.ID); got.RoleNeeds != nil {
+		t.Errorf("needs after clearing them: %v", got.RoleNeeds)
 	}
-	// A post without limits reads back without any.
+	// A post without needs reads back without any.
 	plain, _ := s.CreatePost(newPost(1), 2)
-	if plain, _ = s.Post(plain.ID); plain.RoleLimits != nil {
-		t.Errorf("a post without limits reads back %v", plain.RoleLimits)
+	if plain, _ = s.Post(plain.ID); plain.RoleNeeds != nil {
+		t.Errorf("a post without needs reads back %v", plain.RoleNeeds)
 	}
 }

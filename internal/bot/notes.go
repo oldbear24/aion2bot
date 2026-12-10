@@ -146,8 +146,8 @@ func (b *Bot) changesNote(before, after lfg.Post, guildID string, l i18n.Lang) d
 	if before.Server != after.Server {
 		lines = append(lines, serverSummary(after.Server, l))
 	}
-	if !maps.Equal(before.RoleLimits, after.RoleLimits) {
-		lines = append(lines, l.T("draft.roles", b.limitsList(after.RoleLimits, l)))
+	if !maps.Equal(before.RoleNeeds, after.RoleNeeds) {
+		lines = append(lines, l.T("draft.roles", b.needsList(after.RoleNeeds, l)))
 	}
 	leader := who(after.LeaderID, after.LeaderName, b.mentionable(after.LeaderID, after.GuildID, guildID))
 	return container(statusColor(after.Status),

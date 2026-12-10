@@ -41,12 +41,12 @@ type draft struct {
 	// run starts open to any faction.
 	Faction string
 	Server  string
-	// RoleLimits caps how many players of each role a dungeon party takes,
-	// the leader included. A form replaces it whole, so copies of a draft
-	// never share a changed map.
-	RoleLimits map[string]int
-	MinGS      int
-	Note       string
+	// RoleNeeds is how many players of each role a dungeon party needs at
+	// least, the leader included. A form replaces it whole, so copies of a
+	// draft never share a changed map.
+	RoleNeeds map[string]int
+	MinGS     int
+	Note      string
 	// StartAt is when the run starts, zero for "as soon as the party is
 	// full". StartInput is what the leader typed, to show it again.
 	StartAt    time.Time
@@ -233,7 +233,7 @@ func (b *Bot) onDraft(i *discordgo.Interaction, field string, values []string, a
 			break
 		}
 		dungeon, _ := b.draftDungeon(d)
-		return b.showModal(i, b.rolesModal(draftID(fieldRoles, false), dungeon.PartySizeFor(d.ModeID), d.RoleLimits, l))
+		return b.showModal(i, b.rolesModal(draftID(fieldRoles, false), dungeon.PartySizeFor(d.ModeID), d.RoleNeeds, l))
 	case fieldPost:
 		return b.postDraft(i, userID, name, d)
 	case fieldCancel:
@@ -281,7 +281,7 @@ func (b *Bot) onDraftDetails(i *discordgo.Interaction, abyss bool) error {
 	return b.update(i, b.draftPanel(d, l))
 }
 
-// onDraftRoles handles the role limits form of the /lfg panel, which it
+// onDraftRoles handles the roles needed form of the /lfg panel, which it
 // updates in place.
 func (b *Bot) onDraftRoles(i *discordgo.Interaction) error {
 	userID, _ := interactionUser(i)
@@ -291,9 +291,17 @@ func (b *Bot) onDraftRoles(i *discordgo.Interaction) error {
 		return b.update(i, notice(colorClosed, l.T("draft.expired", b.cmd(draftCommand(false)))))
 	}
 	d.Problem = ""
-	d.RoleLimits = b.roleLimits(modalValues(i.ModalSubmitData().Components))
+	d.RoleNeeds = b.roleNeeds(modalValues(i.ModalSubmitData().Components))
 	b.putDraft(userID, d)
 	return b.update(i, b.draftPanel(d, l))
+}
+
+// needsTooMany reports whether the roles a draft needs take more players
+// than it misses, besides the leader.
+func (b *Bot) needsTooMany(d draft) bool {
+	p := lfg.Post{LeaderClass: d.Class, LeaderRole: d.Role, Missing: d.Missing, RoleNeeds: d.RoleNeeds}
+	_, total := p.StillNeeded(b.roles())
+	return total > d.Missing
 }
 
 func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) error {
@@ -312,6 +320,8 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 	case !d.StartAt.IsZero() && !d.StartAt.After(now):
 		// The panel may have stayed open past the start time.
 		d.Problem = "draft.start_past"
+	case !d.Abyss && b.needsTooMany(d):
+		d.Problem = "draft.roles_too_many"
 	}
 	if d.Problem != "" {
 		b.putDraft(userID, d)
@@ -325,9 +335,9 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 	}
 	// A rally counts its players against its size instead, and only a
 	// rally is held on one game server.
-	missing, server, limits := d.Missing, d.Server, d.RoleLimits
+	missing, server, needs := d.Missing, d.Server, d.RoleNeeds
 	if d.Abyss {
-		missing, limits = 0, nil
+		missing, needs = 0, nil
 	} else {
 		server = ""
 	}
@@ -350,7 +360,7 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 		Size:        d.Size,
 		Faction:     b.knownFaction(d.Faction),
 		Server:      server,
-		RoleLimits:  lfg.CleanLimits(limits),
+		RoleNeeds:   lfg.CleanNeeds(needs),
 		StartAt:     d.StartAt,
 		Note:        d.Note,
 		Status:      lfg.StatusOpen,
