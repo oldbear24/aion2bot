@@ -141,12 +141,11 @@ func (b *Bot) findPanel(found []lfg.Post, guildID string, prof lfg.Profile, l i1
 		} else if prof.ClassID != "" {
 			// Menu options show no custom emojis, so roles go by name.
 			pl := lfg.Player{UserID: prof.UserID, ClassID: prof.ClassID, RoleID: prof.RoleID}
-			role, full := p.RoleFull(pl, b.roles())
 			switch fitted, fits := p.Fit(pl, b.roles()); {
 			case !fits:
-				desc = l.T("find.option_role_full", b.plainRoleName(role))
-			case full:
-				desc = l.T("find.option_role_switch", b.plainRoleName(role), b.plainRoleName(fitted.RoleID))
+				desc = l.T("find.option_held", b.stillNeeded(p, true))
+			case fitted.RoleID != pl.RoleID:
+				desc = l.T("find.option_switch", b.plainRoleName(fitted.RoleID))
 			}
 		}
 		if m, ok := dungeon.Mode(p.ModeID); ok {

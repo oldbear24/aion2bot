@@ -93,7 +93,7 @@
   ],
   "roles": [
     { "id": "tank", "name": "Tank", "emoji": "🟦" },
-    { "id": "dps", "name": "DPS", "emoji": "🟥", "fallback": true },
+    { "id": "dps", "name": "DPS", "emoji": "🟥" },
     { "id": "healer", "name": "Healer", "emoji": "🟩" }
   ],
   "classes": [
@@ -103,7 +103,7 @@
     { "id": "ranger", "name": "Ranger", "emoji": "🏹", "roles": ["dps"] },
     { "id": "sorcerer", "name": "Sorcerer", "emoji": "🔥", "roles": ["dps"] },
     { "id": "spiritmaster", "name": "Spiritmaster", "emoji": "🌀", "roles": ["dps"] },
-    { "id": "cleric", "name": "Cleric", "emoji": "✨", "roles": ["healer"] },
+    { "id": "cleric", "name": "Cleric", "emoji": "✨", "roles": ["healer", "dps"] },
     { "id": "chanter", "name": "Chanter", "emoji": "🎶", "roles": ["healer", "dps"], "backup_roles": ["healer"] }
   ]
 }

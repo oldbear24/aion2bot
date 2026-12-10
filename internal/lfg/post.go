@@ -41,7 +41,8 @@ var (
 	ErrNothingWanted  = errors.New("post must look for someone")
 	ErrInvitedAlready = errors.New("user is invited already")
 	ErrTooManyInvites = errors.New("too many open invitations")
-	ErrRally          = errors.New("a rally takes no role limits")
+	ErrRally          = errors.New("a rally needs no roles")
+	ErrNeedsTooMany   = errors.New("the roles needed take more players than the party misses")
 )
 
 // GuildConfig is where a server wants LFG posts delivered.
@@ -200,24 +201,24 @@ type Post struct {
 	// those whose invitation was withdrawn or used: they aren't sent
 	// another one.
 	Invited []string `json:"invited,omitempty"`
-	// RoleLimits caps how many players of a role a dungeon party takes, the
-	// leader included, by role ID; a role without one has no limit. A
-	// player whose role is at its limit joins as a reserve. Rallies have
-	// none.
-	RoleLimits map[string]int `json:"role_limits,omitempty"`
+	// RoleNeeds is how many players of a role a dungeon party needs at
+	// least, the leader included, by role ID. The party holds places for
+	// them: a player who would take one plays a role still needed instead,
+	// if their class fills one, or else joins as a reserve (see Fit).
+	// Rallies have none.
+	RoleNeeds map[string]int `json:"role_needs,omitempty"`
 }
 
-// Roles is what a post needs to know about the classes for its role limits.
-// The bot's knows them from game.json; nil counts the role each player
-// picked, and switches nobody to another.
+// Roles is what a post needs to know about the classes for the roles it
+// needs. The bot's knows them from game.json; nil counts the role each
+// player picked, and switches nobody to another.
 type Roles interface {
 	// RoleOf is the role a player counts as in a post's party: a class
 	// that only stands in for a role, like a Chanter healing beside a
 	// Cleric, counts as its main one.
 	RoleOf(p *Post, pl Player) string
-	// Instead lists the roles a player could switch to, best first, when
-	// the one they picked is at its limit, like a Templar's DPS for its
-	// tanking.
+	// Instead lists the other roles a player's class fills, which they
+	// could switch to, best first: a Chanter's healing for its DPS.
 	Instead(p *Post, pl Player) []string
 }
 
@@ -234,7 +235,7 @@ func (p *Post) Clone() Post {
 	c.Hidden = slices.Clone(p.Hidden)
 	c.Invites = slices.Clone(p.Invites)
 	c.Invited = slices.Clone(p.Invited)
-	c.RoleLimits = maps.Clone(p.RoleLimits)
+	c.RoleNeeds = maps.Clone(p.RoleNeeds)
 	return c
 }
 
@@ -352,11 +353,12 @@ func (p *Post) InGuild(guildID string) bool {
 }
 
 // AddApplicant puts a player on the post: on the list for the leader while
-// the party has room for them, or among the reserves once it is full or no
-// role they could play is under its limit. A player whose role is at its
-// limit switches to one that isn't, if they can (see Fit). A player the
-// leader invited goes straight into the party while it has room, whatever
-// their gear score, and their invitation is used up.
+// the party has room for them, or among the reserves once it is full or
+// every place left is held for roles they can't play. A player whose role
+// would take such a place switches to a role still needed, if they can
+// (see Fit). A player the leader invited goes straight into the party
+// while it has room, whatever their gear score, and their invitation is
+// used up.
 func (p *Post) AddApplicant(pl Player, roles Roles) error { return p.join(pl, false, roles) }
 
 // AddReserve puts a player among the reserves of a dungeon party, even one
@@ -463,8 +465,9 @@ func (p *Post) Uninvite(userID string) bool {
 
 // Accept moves applicants or reserves into the party until no slots are
 // left and returns the players that were actually accepted, as the role
-// they play there: a player whose role is at its limit switches to one
-// that isn't, if they can (see Fit), or else stays where they are.
+// they play there: a player whose role would take a place held for
+// another switches to a role still needed, if they can (see Fit), or else
+// stays where they are.
 func (p *Post) Accept(userIDs []string, roles Roles) ([]Player, error) {
 	if !p.Active() {
 		return nil, ErrNotOpen
@@ -545,33 +548,51 @@ func (p *Post) RoleCount(role string, roles Roles) int {
 	return n
 }
 
-// RoleFull reports whether the party has no room for a player who isn't
-// in it yet as what they bring: with them in it, more players would count
-// as their role than its limit. It also returns that role. A rally has no
-// limits.
-func (p *Post) RoleFull(pl Player, roles Roles) (role string, full bool) {
-	if p.Rally || len(p.RoleLimits) == 0 {
-		return pl.RoleID, false
+// StillNeeded is how many more players of each role the party needs, by
+// role ID, and how many in all: those its RoleNeeds ask for, past the ones
+// already in it. A rally needs none.
+func (p *Post) StillNeeded(roles Roles) (map[string]int, int) {
+	if p.Rally || len(p.RoleNeeds) == 0 {
+		return nil, 0
+	}
+	out, total := map[string]int{}, 0
+	for role, need := range p.RoleNeeds {
+		if n := need - p.RoleCount(role, roles); n > 0 {
+			out[role] = n
+			total += n
+		}
+	}
+	return out, total
+}
+
+// Held reports whether a player who isn't in the party yet would take, as
+// what they bring, one of the places it holds for the roles it still
+// needs: with them in it, fewer players would be missing than those roles
+// need, and they fill none of them.
+func (p *Post) Held(pl Player, roles Roles) bool {
+	_, before := p.StillNeeded(roles)
+	if before == 0 {
+		return false
 	}
 	with := *p
 	with.Accepted = append(slices.Clone(p.Accepted), pl)
-	role = roleIn(&with, pl, roles)
-	limit, ok := p.RoleLimits[role]
-	return role, ok && with.RoleCount(role, roles) > limit
+	_, after := with.StillNeeded(roles)
+	return after >= before && after > p.Missing-1
 }
 
 // Fit is a player who isn't in the party yet as they would get into it: as
-// the role they picked while it is under its limit, or else as the first
-// role they could switch to that is. It reports false when none is.
+// the role they picked, unless that takes a place held for a role still
+// needed; then as the first role they could switch to that doesn't. It
+// reports false when none does.
 func (p *Post) Fit(pl Player, roles Roles) (Player, bool) {
-	if _, full := p.RoleFull(pl, roles); !full {
+	if !p.Held(pl, roles) {
 		return pl, true
 	}
 	if roles != nil {
 		for _, role := range roles.Instead(p, pl) {
 			other := pl
 			other.RoleID = role
-			if _, full := p.RoleFull(other, roles); !full {
+			if !p.Held(other, roles) {
 				return other, true
 			}
 		}
@@ -640,24 +661,29 @@ func (p *Post) SetLookingFor(ids []string) error {
 	return nil
 }
 
-// SetRoleLimits changes how many players of each role a dungeon party
-// takes, the leader included; a limit below one is none. Players already
-// in it stay, even past a lower limit, and the leader can accept the
-// players waiting once a higher one makes room.
-func (p *Post) SetRoleLimits(limits map[string]int) error {
+// SetRoleNeeds changes how many players of each role a dungeon party needs
+// at least, the leader included; below one is none. The players it needs
+// yet can't be more than it misses. Players already in it stay, and the
+// leader can accept the players waiting once a lower need frees places.
+func (p *Post) SetRoleNeeds(needs map[string]int, roles Roles) error {
 	switch {
 	case !p.Active():
 		return ErrNotOpen
 	case p.Rally:
 		return ErrRally
 	}
-	p.RoleLimits = CleanLimits(limits)
+	with := *p
+	with.RoleNeeds = CleanNeeds(needs)
+	if _, total := with.StillNeeded(roles); total > p.Missing {
+		return ErrNeedsTooMany
+	}
+	p.RoleNeeds = with.RoleNeeds
 	return nil
 }
 
-// CleanLimits drops the role limits below one, and is nil without any.
-func CleanLimits(limits map[string]int) map[string]int {
-	out := maps.Clone(limits)
+// CleanNeeds drops the roles needed below one, and is nil without any.
+func CleanNeeds(needs map[string]int) map[string]int {
+	out := maps.Clone(needs)
 	maps.DeleteFunc(out, func(_ string, n int) bool { return n < 1 })
 	if len(out) == 0 {
 		return nil

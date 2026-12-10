@@ -160,7 +160,7 @@ func checkSelects(t *testing.T, comps ...discordgo.MessageComponent) {
 func TestPostCardFitsDiscordLimits(t *testing.T) {
 	b := iconBot(t)
 	p := busyPost(b)
-	p.RoleLimits = map[string]int{"tank": 9, "healer": 9, "dps": 9}
+	p.RoleNeeds = map[string]int{"tank": 9, "healer": 9, "dps": 9}
 	for _, l := range i18n.Langs {
 		for _, status := range []lfg.Status{lfg.StatusOpen, lfg.StatusFull, lfg.StatusClosed, lfg.StatusExpired} {
 			p.Status = status
@@ -176,7 +176,7 @@ func TestManagePanelFitsDiscordLimits(t *testing.T) {
 	b := iconBot(t)
 	for _, l := range i18n.Langs {
 		p := busyPost(b)
-		p.RoleLimits = map[string]int{"tank": 9, "healer": 9, "dps": 9}
+		p.RoleNeeds = map[string]int{"tank": 9, "healer": 9, "dps": 9}
 		panel := b.managePanel(p, l)
 		count, textLen := measure(t, panel)
 		if count > maxComponents || textLen > maxTextLength {
@@ -583,8 +583,8 @@ func TestJoinChoicesFollowRoles(t *testing.T) {
 	if got := labels("healer", "gladiator"); !slices.Equal(got, []string{"gladiator|tank", "gladiator|dps", "cleric|healer", "chanter|healer"}) {
 		t.Errorf("healer + gladiator: %v", got)
 	}
-	if got := len(labels(config.AnyID)); got != 11 {
-		t.Errorf("any: %d choices, want every class/role pair (11)", got)
+	if got := len(labels(config.AnyID)); got != 12 {
+		t.Errorf("any: %d choices, want every class/role pair (12)", got)
 	}
 
 	for _, c := range []struct {
@@ -597,7 +597,8 @@ func TestJoinChoicesFollowRoles(t *testing.T) {
 		{[]string{"healer"}, "templar", "healer", false}, // templars can't heal
 		{[]string{config.AnyID}, "templar", "dps", true},
 		{[]string{"dps"}, "templar", "dps", true},
-		{[]string{config.AnyID}, "cleric", "dps", false},
+		{[]string{config.AnyID}, "cleric", "dps", true},
+		{[]string{"healer"}, "cleric", "dps", false},
 		{[]string{"cleric"}, "cleric", "healer", true},
 		{[]string{"cleric"}, "cleric", "", false},
 	} {
@@ -627,6 +628,12 @@ func TestChanterHealsWithoutCleric(t *testing.T) {
 	}
 	if got := b.shownRole(p, cleric); got != "healer" {
 		t.Errorf("cleric shows as %q", got)
+	}
+	// A Cleric playing DPS leaves the healing to the Chanter.
+	dpsCleric := p
+	dpsCleric.Accepted = []lfg.Player{chanter, {UserID: "h", ClassID: "cleric", RoleID: "dps"}}
+	if got := b.shownRole(dpsCleric, chanter); got != "healer" {
+		t.Errorf("chanter next to a DPS cleric shows as %q", got)
 	}
 	if got, want := b.bringing(p, chanter), b.choiceText("chanter", "dps"); got != want {
 		t.Errorf("bringing %q, want %q", got, want)

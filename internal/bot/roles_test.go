@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -52,69 +53,78 @@ func TestReserveButton(t *testing.T) {
 	}
 }
 
-// The card and the manage panel count the players of each limited role, as
-// they show; the join form marks the roles that make a player switch to
-// DPS, or a reserve.
-func TestRoleLimitsShow(t *testing.T) {
+// The card and the manage panel count the players of each role needed, as
+// they show; the join form marks the roles that make a player switch to a
+// role still needed, or a reserve.
+func TestRoleNeedsShow(t *testing.T) {
 	b := testBot(t)
+	// Lea heals and Tom tanks; two players missing, one of them a healer.
 	p, _ := notePost()
-	p.RoleLimits = map[string]int{"tank": 1, "healer": 2}
+	p.RoleNeeds = map[string]int{"tank": 1, "healer": 2}
 	for _, l := range i18n.Langs {
 		line := l.T("card.roles", "🟦 Tank 1/1 · 🟩 Healer 1/2")
 		if card := jsonOf(t, b.postCard(p, "g1", "", l)); !strings.Contains(card, line) {
 			t.Errorf("%s card lacks %q:\n%s", l, line, card)
 		}
 		if panel := jsonOf(t, b.managePanel(p, l)); !strings.Contains(panel, line) || !strings.Contains(panel, customID(actRoles, p.ID)) {
-			t.Errorf("%s manage panel lacks the limits:\n%s", l, panel)
+			t.Errorf("%s manage panel lacks the roles needed:\n%s", l, panel)
 		}
 	}
-	if rally := rally(10, 3); b.roleLimitsLine(rally, i18n.English) != "" ||
+	if rally := rally(10, 3); b.roleNeedsLine(rally, i18n.English) != "" ||
 		strings.Contains(jsonOf(t, b.managePanel(rally, i18n.English)), customID(actRoles, rally.ID)) {
-		t.Error("a rally shows role limits")
+		t.Error("a rally shows roles needed")
+	}
+	options := func(p lfg.Post, reserve bool) []discordgo.SelectMenuOption {
+		return b.joinModal(p, lfg.Profile{}, false, reserve, i18n.English).Components[0].(discordgo.Label).Component.(modalSelect).Options
 	}
 
-	// A Templar or Gladiator tank would play DPS.
-	m := b.joinModal(p, lfg.Profile{}, false, false, i18n.English)
-	for _, o := range m.Components[0].(discordgo.Label).Component.(modalSelect).Options {
-		want := ""
-		if strings.HasSuffix(o.Value, "|tank") {
-			want = i18n.English.T("join.role_switch", "DPS")
+	// With a place free, every choice joins as it is.
+	for _, o := range options(p, false) {
+		if o.Description != "" {
+			t.Errorf("option %s with a place free: %q", o.Value, o.Description)
+		}
+	}
+	// Once the place left is held for a healer, a Cleric would heal, and the
+	// rest would be reserves: beside Lea the Cleric, a Chanter heals only as
+	// a backup, and counts as DPS.
+	busy := p
+	busy.Accepted = append(slices.Clone(p.Accepted), lfg.Player{UserID: "S", ClassID: "sorcerer", RoleID: "dps"})
+	busy.Missing, busy.LookingFor = 1, []string{"tank", "dps", "healer"}
+	for _, o := range options(busy, false) {
+		want := i18n.English.T("join.role_held", "Healer")
+		switch o.Value {
+		case "cleric|healer":
+			want = ""
+		case "cleric|dps":
+			want = i18n.English.T("join.role_switch", "Healer")
 		}
 		if o.Description != want {
 			t.Errorf("option %s: %q, want %q", o.Value, o.Description, want)
 		}
 	}
-	// With the DPS full too, tanks and DPS would be reserves.
-	busy := p
-	busy.Accepted = append(slices.Clone(p.Accepted), lfg.Player{UserID: "S", ClassID: "sorcerer", RoleID: "dps"})
-	busy.Missing, busy.RoleLimits = 1, map[string]int{"tank": 1, "healer": 2, "dps": 1}
-	m = b.joinModal(busy, lfg.Profile{}, false, false, i18n.English)
-	for _, o := range m.Components[0].(discordgo.Label).Component.(modalSelect).Options {
-		if o.Description != i18n.English.T("join.role_full") {
-			t.Errorf("option %s with the DPS full: %q", o.Value, o.Description)
-		}
-	}
-	// Signing up as a reserve, nothing is full.
-	m = b.joinModal(p, lfg.Profile{}, false, true, i18n.English)
-	for _, o := range m.Components[0].(discordgo.Label).Component.(modalSelect).Options {
+	// Signing up as a reserve, nothing is held.
+	for _, o := range options(busy, true) {
 		if o.Description != "" {
 			t.Errorf("reserve form option %s: %q", o.Value, o.Description)
 		}
 	}
 
-	// /lfg-find tells a tank they'd play DPS, or be a reserve.
-	templar := lfg.Profile{UserID: "X", ClassID: "templar", RoleID: "tank"}
-	for post, want := range map[*lfg.Post]string{
-		&p:    i18n.English.T("find.option_role_switch", "Tank", "DPS"),
-		&busy: i18n.English.T("find.option_role_full", "Tank"),
+	// /lfg-find tells a Cleric they'd heal, and a Templar they'd be a
+	// reserve.
+	for prof, want := range map[lfg.Profile]string{
+		{UserID: "X", ClassID: "cleric", RoleID: "dps"}:   i18n.English.T("find.option_switch", "Healer"),
+		{UserID: "X", ClassID: "templar", RoleID: "tank"}: i18n.English.T("find.option_held", "Healer"),
 	} {
-		if find := jsonOf(t, b.findPanel([]lfg.Post{*post}, "g1", templar, i18n.English)); !strings.Contains(find, want) {
+		if find := jsonOf(t, b.findPanel([]lfg.Post{busy}, "g1", prof, i18n.English)); !strings.Contains(find, want) {
 			t.Errorf("/lfg-find lacks %q:\n%s", want, find)
+		}
+		if find := jsonOf(t, b.findPanel([]lfg.Post{p}, "g1", prof, i18n.English)); strings.Contains(find, want) {
+			t.Errorf("/lfg-find says %q with a place free", want)
 		}
 	}
 }
 
-// The role limits form offers no limit, then up to the party's size, and
+// The roles needed form offers no minimum, then up to the party's size, and
 // reads back what the leader picked.
 func TestRolesModal(t *testing.T) {
 	b := testBot(t)
@@ -129,7 +139,7 @@ func TestRolesModal(t *testing.T) {
 		if len([]rune(label.Label)) > 45 || len([]rune(label.Description)) > 100 || len(sel.Options) > 25 {
 			t.Errorf("%q too long", label.Label)
 		}
-		if sel.Options[0].Value != "0" || sel.Options[0].Label != i18n.Czech.T("roles.no_limit") {
+		if sel.Options[0].Value != "0" || sel.Options[0].Label != i18n.Czech.T("roles.no_min") {
 			t.Errorf("%s starts with %+v", sel.CustomID, sel.Options[0])
 		}
 		var picked []string
@@ -144,11 +154,11 @@ func TestRolesModal(t *testing.T) {
 		}
 		values[sel.CustomID] = picked
 	}
-	if got := b.roleLimits(values); !maps.Equal(got, map[string]int{"healer": 2, "dps": 7}) {
+	if got := b.roleNeeds(values); !maps.Equal(got, map[string]int{"healer": 2, "dps": 7}) {
 		t.Errorf("read back %v", got)
 	}
-	if got := b.roleLimits(map[string][]string{roleLimitID("tank"): {"0"}}); got != nil {
-		t.Errorf("no limits read back as %v", got)
+	if got := b.roleNeeds(map[string][]string{roleNeedID("tank"): {"0"}}); got != nil {
+		t.Errorf("no needs read back as %v", got)
 	}
 	// Without a party size, it offers up to the most players a post misses.
 	if opts := b.rolesModal("x", 0, nil, i18n.English).Components[0].(discordgo.Label).Component.(modalSelect).Options; len(opts) != b.game.MaxMissing+2 {
@@ -156,39 +166,49 @@ func TestRolesModal(t *testing.T) {
 	}
 }
 
-// The /lfg panel takes role limits from its form; /lfg-abyss doesn't ask.
-func TestDraftTakesRoleLimits(t *testing.T) {
+// The /lfg panel takes the roles needed from its form, and won't post more
+// than the party misses; /lfg-abyss doesn't ask.
+func TestDraftTakesRoleNeeds(t *testing.T) {
 	f := inviteDiscord()
 	b := goneBot(t, f)
 	b.drafts = map[string]*draft{}
 	b.putDraft("L", draft{LookingFor: []string{config.AnyID}, Missing: 1})
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L",
 		fmt.Sprintf(`{"custom_id":%q,"component_type":2}`, draftID(fieldRoles, false))))
-	if got := answers(f); len(got) != 1 || !strings.Contains(got[0], roleLimitID("healer")) {
+	if got := answers(f); len(got) != 1 || !strings.Contains(got[0], roleNeedID("healer")) {
 		t.Fatalf("the form: %q", got)
 	}
 	b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, "L", fmt.Sprintf(`{"custom_id":%q,"components":[
 		{"type":18,"component":{"type":3,"custom_id":%q,"values":["1"]}},
 		{"type":18,"component":{"type":3,"custom_id":%q,"values":["0"]}},
 		{"type":18,"component":{"type":3,"custom_id":%q,"values":["2"]}}]}`,
-		draftID(fieldRoles, false), roleLimitID("tank"), roleLimitID("dps"), roleLimitID("healer"))))
+		draftID(fieldRoles, false), roleNeedID("tank"), roleNeedID("dps"), roleNeedID("healer"))))
 	d, _ := b.getDraft("L", false)
-	if !maps.Equal(d.RoleLimits, map[string]int{"tank": 1, "healer": 2}) {
-		t.Errorf("draft limits %v", d.RoleLimits)
+	if !maps.Equal(d.RoleNeeds, map[string]int{"tank": 1, "healer": 2}) {
+		t.Errorf("draft needs %v", d.RoleNeeds)
 	}
 	if got := answers(f); len(got) != 2 || !strings.Contains(got[1], i18n.Czech.T("draft.roles", "")) {
 		t.Errorf("the panel: %q", got)
 	}
+	// Three players needed, one missing; a healer leading needs one fewer.
+	if !b.needsTooMany(d) {
+		t.Error("the draft needs more players than it misses")
+	}
+	d.Missing, d.Class, d.Role = 2, "cleric", "healer"
+	if b.needsTooMany(d) {
+		t.Error("the leader doesn't count")
+	}
 
 	abyss := draft{Abyss: true, LookingFor: []string{config.AnyID}}
 	if strings.Contains(jsonOf(t, b.draftPanel(abyss, i18n.English)), draftID(fieldRoles, false)) {
-		t.Error("the /lfg-abyss panel asks for role limits")
+		t.Error("the /lfg-abyss panel asks for roles needed")
 	}
 }
 
-// From the card: a player signs up as a reserve, the leader limits the roles,
-// a tank past the limit becomes a reserve and can't be accepted.
-func TestReserveAndRoleLimitsFlow(t *testing.T) {
+// From the card: a player signs up as a reserve, the leader needs another
+// healer, and the place left is held for one: a Cleric who picked DPS
+// heals, a DPS is a reserve and can't be accepted.
+func TestReserveAndRoleNeedsFlow(t *testing.T) {
 	t.Parallel()
 	f := inviteDiscord()
 	b := goneBot(t, f)
@@ -199,6 +219,13 @@ func TestReserveAndRoleLimitsFlow(t *testing.T) {
 		b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, userID, fmt.Sprintf(`{"custom_id":%q,"component_type":2}`, id)))
 		b.syncWG.Wait()
 	}
+	pick := func(userID, id string, values ...string) {
+		t.Helper()
+		raw, _ := json.Marshal(values)
+		b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, userID, fmt.Sprintf(`{"custom_id":%q,"component_type":3,
+			"values":%s}`, id, raw)))
+		b.syncWG.Wait()
+	}
 	join := func(userID, form, choice string) {
 		t.Helper()
 		b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, userID, fmt.Sprintf(`{"custom_id":%q,"components":[
@@ -206,12 +233,12 @@ func TestReserveAndRoleLimitsFlow(t *testing.T) {
 			{"type":18,"component":{"type":4,"custom_id":"gs","value":"3100"}}]}`, form, choice)))
 		b.syncWG.Wait()
 	}
-	limit := func(userID, tanks, dps string) {
+	need := func(userID, tanks, healers string) {
 		t.Helper()
 		b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, userID, fmt.Sprintf(`{"custom_id":%q,"components":[
 			{"type":18,"component":{"type":3,"custom_id":%q,"values":[%q]}},
 			{"type":18,"component":{"type":3,"custom_id":%q,"values":[%q]}}]}`,
-			customID(actRolesForm, p.ID), roleLimitID("tank"), tanks, roleLimitID("dps"), dps)))
+			customID(actRolesForm, p.ID), roleNeedID("tank"), tanks, roleNeedID("healer"), healers)))
 		b.syncWG.Wait()
 	}
 	last := func() string {
@@ -236,66 +263,74 @@ func TestReserveAndRoleLimitsFlow(t *testing.T) {
 		t.Errorf("Bob was told %s", last())
 	}
 
-	// Only the leader limits the roles.
-	limit("B", "1", "0")
-	if p, _ = b.store.Post(p.ID); p.RoleLimits != nil {
-		t.Fatalf("a player set limits: %v", p.RoleLimits)
+	// Only the leader sets the roles needed, and no more than the party
+	// misses.
+	need("B", "0", "2")
+	if p, _ = b.store.Post(p.ID); p.RoleNeeds != nil {
+		t.Fatalf("a player set roles needed: %v", p.RoleNeeds)
 	}
 	click("L", customID(actRoles, p.ID))
 	if !strings.Contains(last(), customID(actRolesForm, p.ID)) {
-		t.Fatalf("the limits form: %s", last())
+		t.Fatalf("the roles needed form: %s", last())
 	}
 	notes := len(notesIn(f, "m1"))
-	limit("L", "1", "0")
-	if p, _ = b.store.Post(p.ID); !maps.Equal(p.RoleLimits, map[string]int{"tank": 1}) {
-		t.Fatalf("limits %v", p.RoleLimits)
+	need("L", "0", "2")
+	if p, _ = b.store.Post(p.ID); !maps.Equal(p.RoleNeeds, map[string]int{"healer": 2}) {
+		t.Fatalf("needs %v", p.RoleNeeds)
 	}
-	if got := notesIn(f, "m1"); len(got) != notes+1 || !strings.Contains(got[len(got)-1], "Limity rolí") {
+	if got := notesIn(f, "m1"); len(got) != notes+1 || !strings.Contains(got[len(got)-1], "Potřebné role") {
 		t.Errorf("the threads weren't told: %q", got[notes:])
 	}
-
-	// The tanks are full, so Una the Gladiator tank waits for the leader
-	// as DPS, and hears so.
-	join("U", customID(actJoinForm, p.ID), "gladiator|tank")
-	p, _ = b.store.Post(p.ID)
-	if len(p.Applicants) != 1 || p.Applicants[0].UserID != "U" || p.Applicants[0].RoleID != "dps" {
-		t.Fatalf("Una doesn't wait as DPS: %+v", p)
+	need("L", "2", "3")
+	if p, _ = b.store.Post(p.ID); !maps.Equal(p.RoleNeeds, map[string]int{"healer": 2}) || !strings.Contains(last(), "Nezměněno") {
+		t.Fatalf("needs past the party: %v, told %s", p.RoleNeeds, last())
 	}
-	if !strings.Contains(last(), "Parta už nemá místo pro 🟦 Tank, takže se přidáváš jako 🟥 DPS") {
+	pick("L", customID(actLooking, p.ID), "tank", "dps", "healer")
+
+	// One place is free, so Dan the DPS gets in; the other is held.
+	join("D", customID(actJoinForm, p.ID), "sorcerer|dps")
+	pick("L", customID(actAccept, p.ID), "D")
+	if p, _ = b.store.Post(p.ID); !p.InParty("D") || p.Missing != 1 {
+		t.Fatalf("Dan isn't in: %+v", p)
+	}
+	// Una the Ranger is a reserve, and hears why.
+	join("U", customID(actJoinForm, p.ID), "ranger|dps")
+	if p, _ = b.store.Post(p.ID); !p.IsReserve("U") {
+		t.Fatalf("Una isn't a reserve: %+v", p)
+	}
+	if !strings.Contains(last(), "Zbylá místa v partě jsou držená pro 🟩 Healer, takže jsi **2. náhradník**") {
 		t.Errorf("Una was told %s", last())
 	}
-	// Rita the Templar signs up as a reserve tank.
-	join("R", customID(actReserveForm, p.ID), "templar|tank")
-	if p, _ = b.store.Post(p.ID); !p.IsReserve("R") || p.Reserves[1].RoleID != "tank" {
-		t.Fatalf("Rita isn't a reserve tank: %+v", p.Reserves)
-	}
-
-	// With one DPS allowed, the leader takes Rita, who plays it, but not Bob.
-	limit("L", "1", "1")
-	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L", fmt.Sprintf(`{"custom_id":%q,"component_type":3,
-		"values":["R","B"]}`, customID(actAccept, p.ID))))
-	b.syncWG.Wait()
+	// Cora the Cleric, who picked DPS, waits as a healer, and hears so.
+	join("C", customID(actJoinForm, p.ID), "cleric|dps")
 	p, _ = b.store.Post(p.ID)
-	if rita, _ := personOn(p, "R"); !p.InParty("R") || rita.RoleID != "dps" || p.InParty("B") || p.Missing != 1 {
-		t.Fatalf("accepted past the limits: %+v", p)
+	if pl, ok := p.WaitingPlayer("C"); !ok || p.IsReserve("C") || pl.RoleID != "healer" {
+		t.Fatalf("Cora doesn't wait as a healer: %+v", p)
 	}
-	if got := last(); !strings.Contains(got, "Přijato v jiné roli") || !strings.Contains(got, "**R** (🟦 Tank → 🟥 DPS)") ||
-		!strings.Contains(got, "Nepřijato") || !strings.Contains(got, "**B**") {
-		t.Errorf("the panel doesn't say what happened: %s", got)
+	if !strings.Contains(last(), "Zbylá místa v partě jsou držená pro 🟩 Healer, takže se přidáváš jako 🟩 Healer") {
+		t.Errorf("Cora was told %s", last())
+	}
+	// Chad the Chanter would only stand in for a healer beside Lea, so he
+	// is a reserve, as a healer or not.
+	join("H", customID(actJoinForm, p.ID), "chanter|healer")
+	if p, _ = b.store.Post(p.ID); !p.IsReserve("H") {
+		t.Fatalf("Chad isn't a reserve: %+v", p)
 	}
 
-	// Gus the Gladiator finds tanks and DPS full: he is a reserve tank, and
-	// takes Tom's place once Tom leaves.
-	join("G", customID(actJoinForm, p.ID), "gladiator|tank")
-	if p, _ = b.store.Post(p.ID); !p.IsReserve("G") {
-		t.Fatalf("Gus isn't a reserve: %+v", p)
+	// The leader can't take Bob in; Rita the Cleric, a reserve who picked
+	// DPS, heals.
+	pick("L", customID(actAccept, p.ID), "B")
+	if p, _ = b.store.Post(p.ID); p.InParty("B") || !strings.Contains(last(), "Nepřijato, zbylá místa držíš pro 🟩 Healer: **B** (🟥 DPS)") {
+		t.Fatalf("accepted past the places held: %+v, told %s", p, last())
 	}
-	if !strings.Contains(last(), "Parta už nemá místo pro 🟦 Tank") {
-		t.Errorf("Gus was told %s", last())
+	join("R", customID(actReserveForm, p.ID), "cleric|dps")
+	pick("L", customID(actAccept, p.ID), "R")
+	p, _ = b.store.Post(p.ID)
+	if rita, _ := personOn(p, "R"); !p.InParty("R") || rita.RoleID != "healer" || p.Status != lfg.StatusFull {
+		t.Fatalf("Rita isn't healing: %+v", p)
 	}
-	click("T", customID(actLeave, p.ID))
-	if p, _ = b.store.Post(p.ID); !p.InParty("G") || p.InParty("T") {
-		t.Errorf("Gus didn't move up: %+v", p)
+	if got := last(); !strings.Contains(got, "Přijato v roli, kterou parta ještě potřebuje: **R** (🟥 DPS → 🟩 Healer)") {
+		t.Errorf("the panel doesn't say Rita switched: %s", got)
 	}
 }
 

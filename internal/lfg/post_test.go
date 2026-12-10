@@ -505,77 +505,92 @@ func TestSignUpAsReserve(t *testing.T) {
 	}
 }
 
-// Past a role's limit, players join as reserves, and the leader can't take
-// them into the party until one of that role leaves or the limit goes up.
-func TestRoleLimits(t *testing.T) {
+// The party holds the places it misses for the roles it still needs: a
+// player who would take one is a reserve, invited or not, and the leader
+// can't take them in until those roles are filled or need fewer players.
+func TestRoleNeeds(t *testing.T) {
 	p := newPost(4)
-	p.LeaderRole = "healer"
-	p.RoleLimits = map[string]int{"healer": 2, "tank": 1}
-	for _, pl := range []Player{{UserID: "h1", RoleID: "healer"}, {UserID: "t1", RoleID: "tank"}, {UserID: "t2", RoleID: "tank"},
-		{UserID: "d1", RoleID: "dps"}} {
-		if err := p.AddApplicant(pl, nil); err != nil || !slices.ContainsFunc(p.Applicants, func(a Player) bool { return a.UserID == pl.UserID }) {
-			t.Fatalf("join %s: %v", pl.UserID, err)
+	p.LeaderRole = "dps"
+	p.RoleNeeds = map[string]int{"healer": 2, "tank": 1}
+	if needed, total := p.StillNeeded(nil); total != 3 || needed["healer"] != 2 || needed["tank"] != 1 {
+		t.Fatalf("still needed %v, %d", needed, total)
+	}
+	// One place is free: two DPS wait for the leader, who can take one.
+	for _, id := range []string{"d1", "d2"} {
+		if err := p.AddApplicant(Player{UserID: id, RoleID: "dps"}, nil); err != nil || p.IsReserve(id) {
+			t.Fatalf("join %s: %v, reserves %v", id, err, p.Reserves)
 		}
 	}
-	// The second tank waits: the first one filled the tanks.
-	got, _ := p.Accept([]string{"h1", "t1", "t2", "d1"}, nil)
-	var ids []string
-	for _, pl := range got {
-		ids = append(ids, pl.UserID)
+	if got, _ := p.Accept([]string{"d1", "d2"}, nil); len(got) != 1 || got[0].UserID != "d1" || p.Missing != 3 {
+		t.Fatalf("accepted %v, missing %d", got, p.Missing)
 	}
-	if !slices.Equal(ids, []string{"h1", "t1", "d1"}) || p.Missing != 1 || len(p.Applicants) != 1 {
-		t.Fatalf("accepted %v, missing %d, waiting %v", ids, p.Missing, p.Applicants)
+	// Every place left is held now: a DPS is a reserve, invited or not.
+	if !p.Held(Player{UserID: "d3", RoleID: "dps"}, nil) || p.Held(Player{UserID: "h", RoleID: "healer"}, nil) {
+		t.Error("the places held")
 	}
-	if n := p.RoleCount("healer", nil); n != 2 {
-		t.Errorf("%d healers, the leader included, want 2", n)
+	p.AddApplicant(Player{UserID: "d3", RoleID: "dps"}, nil)
+	p.Invite(Invite{UserID: "d4"})
+	p.AddApplicant(Player{UserID: "d4", RoleID: "dps"}, nil)
+	if !p.IsReserve("d3") || !p.IsReserve("d4") || p.IsInvited("d4") || p.Missing != 3 || p.Status != StatusOpen {
+		t.Fatalf("DPS past the places free: reserves %v, missing %d", p.Reserves, p.Missing)
 	}
-
-	// The healers are full, so a healer is a reserve while the party has
-	// room, invited or not.
-	if role, full := p.RoleFull(Player{UserID: "h2", RoleID: "healer"}, nil); !full || role != "healer" {
-		t.Errorf("healers full: %v %s", full, role)
+	// The roles needed fill the places held: a healer waits for the leader,
+	// an invited tank goes straight in.
+	p.AddApplicant(Player{UserID: "h1", RoleID: "healer"}, nil)
+	p.Invite(Invite{UserID: "t1"})
+	p.AddApplicant(Player{UserID: "t1", RoleID: "tank"}, nil)
+	if got, _ := p.Accept([]string{"h1"}, nil); len(got) != 1 || !p.InParty("t1") || p.Missing != 1 {
+		t.Fatalf("accepted %v, party %v, missing %d", got, p.Accepted, p.Missing)
 	}
-	if _, full := p.RoleFull(Player{UserID: "d2", RoleID: "dps"}, nil); full {
-		t.Error("a role without a limit is full")
-	}
-	p.AddApplicant(Player{UserID: "h2", RoleID: "healer"}, nil)
-	p.Invite(Invite{UserID: "h3"})
-	p.AddApplicant(Player{UserID: "h3", RoleID: "healer"}, nil)
-	if !p.IsReserve("h2") || !p.IsReserve("h3") || p.Missing != 1 || p.Status != StatusOpen {
-		t.Fatalf("healers past the limit: reserves %v, missing %d", p.Reserves, p.Missing)
+	if needed, total := p.StillNeeded(nil); total != 1 || needed["healer"] != 1 {
+		t.Errorf("still needed %v, %d", needed, total)
 	}
 	// A healer who leaves makes room for the first healer reserve.
+	p.AddReserve(Player{UserID: "h2", RoleID: "healer"}, nil)
 	if r, _ := p.Remove("h1"); r.Promoted == nil || r.Promoted.UserID != "h2" {
 		t.Errorf("promoted %+v", r.Promoted)
 	}
 
-	// A higher limit lets the leader take the second tank in; a limit
-	// below one is none.
-	if err := p.SetRoleLimits(map[string]int{"tank": 2, "healer": 2, "dps": 0}); err != nil {
+	// Needing fewer frees the place for the DPS waiting; below one is none.
+	if err := p.SetRoleNeeds(map[string]int{"healer": 1, "tank": 1, "dps": 0}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.RoleLimits) != 2 || p.RoleLimits["tank"] != 2 {
-		t.Errorf("limits %v", p.RoleLimits)
+	if len(p.RoleNeeds) != 2 || p.RoleNeeds["healer"] != 1 {
+		t.Errorf("needs %v", p.RoleNeeds)
 	}
-	if got, _ := p.Accept([]string{"t2"}, nil); len(got) != 1 || p.Status != StatusFull {
+	if got, _ := p.Accept([]string{"d2"}, nil); len(got) != 1 || p.Status != StatusFull {
 		t.Errorf("accepted %v, status %s", got, p.Status)
 	}
-	if p.SetRoleLimits(nil); p.RoleLimits != nil {
-		t.Errorf("no limits: %v", p.RoleLimits)
+	if p.SetRoleNeeds(nil, nil); p.RoleNeeds != nil {
+		t.Errorf("no needs: %v", p.RoleNeeds)
 	}
 
-	// A copy keeps the limits, apart from the original.
-	p.SetRoleLimits(map[string]int{"tank": 2})
-	c := p.Copy(CopyNobody, time.Time{}, "", time.Hour, time.Now(), nil)
-	c.RoleLimits["tank"] = 9
-	if p.RoleLimits["tank"] != 2 {
-		t.Error("the copy shares its limits with the original")
+	// The roles needed can't take more players than the party misses.
+	q := newPost(2)
+	q.LeaderRole = "healer"
+	if err := q.SetRoleNeeds(map[string]int{"healer": 2, "tank": 2}, nil); !errors.Is(err, ErrNeedsTooMany) || q.RoleNeeds != nil {
+		t.Errorf("needs past the party: %v, %v", err, q.RoleNeeds)
+	}
+	if err := q.SetRoleNeeds(map[string]int{"healer": 2, "tank": 1}, nil); err != nil {
+		t.Errorf("needs that fit, the leader counted: %v", err)
+	}
+	// With fewer missing than needed, those needed still get in.
+	q.AdjustMissing(-1, 10)
+	if q.Held(Player{UserID: "t", RoleID: "tank"}, nil) || !q.Held(Player{UserID: "d", RoleID: "dps"}, nil) {
+		t.Error("the places held past the players missing")
 	}
 
-	// A rally has none.
-	r := Post{LeaderID: "leader", Rally: true, Status: StatusOpen, LookingFor: []string{"any"}, RoleLimits: map[string]int{"dps": 1}}
-	if err := r.SetRoleLimits(map[string]int{"dps": 1}); !errors.Is(err, ErrRally) {
-		t.Errorf("a rally's limits: %v", err)
+	// A copy keeps the needs, apart from the original.
+	c := q.Copy(CopyNobody, time.Time{}, "", time.Hour, time.Now(), nil)
+	c.RoleNeeds["tank"] = 9
+	if q.RoleNeeds["tank"] != 1 {
+		t.Error("the copy shares its needs with the original")
+	}
+
+	// A rally needs none.
+	r := Post{LeaderID: "leader", Rally: true, Status: StatusOpen, LookingFor: []string{"any"}, RoleNeeds: map[string]int{"tank": 5}}
+	if err := r.SetRoleNeeds(map[string]int{"tank": 1}, nil); !errors.Is(err, ErrRally) {
+		t.Errorf("a rally's needs: %v", err)
 	}
 	for _, id := range []string{"x", "y"} {
 		if r.AddApplicant(Player{UserID: id, RoleID: "dps"}, nil); !r.InParty(id) {
@@ -584,19 +599,21 @@ func TestRoleLimits(t *testing.T) {
 	}
 	ended := newPost(1)
 	ended.Close(StatusClosed, time.Now())
-	if err := ended.SetRoleLimits(map[string]int{"dps": 1}); !errors.Is(err, ErrNotOpen) {
-		t.Errorf("limits on an ended post: %v", err)
+	if err := ended.SetRoleNeeds(map[string]int{"dps": 1}, nil); !errors.Is(err, ErrNotOpen) {
+		t.Errorf("needs on an ended post: %v", err)
 	}
 }
 
-// The limits count each player as the role they show as: a Chanter healing
-// beside a Cleric counts as DPS.
 // testRoles knows the classes as game.json does: a Chanter heals as a
-// backup beside a Cleric, and a Templar or Chanter can play DPS.
+// backup beside a Cleric, and every class but the DPS ones has two roles.
 type testRoles struct{}
 
+var testClassRoles = map[string][]string{
+	"templar": {"tank", "dps"}, "gladiator": {"tank", "dps"}, "chanter": {"dps", "healer"}, "cleric": {"dps", "healer"},
+}
+
 func (testRoles) RoleOf(p *Post, pl Player) string {
-	cleric := slices.ContainsFunc(p.Party(), func(m Player) bool { return m.ClassID == "cleric" })
+	cleric := slices.ContainsFunc(p.Party(), func(m Player) bool { return m.ClassID == "cleric" && m.RoleID == "healer" })
 	if pl.ClassID == "chanter" && pl.RoleID == "healer" && cleric {
 		return "dps"
 	}
@@ -604,79 +621,73 @@ func (testRoles) RoleOf(p *Post, pl Player) string {
 }
 
 func (testRoles) Instead(p *Post, pl Player) []string {
-	if (pl.ClassID == "templar" || pl.ClassID == "chanter") && pl.RoleID != "dps" {
-		return []string{"dps"}
-	}
-	return nil
+	return slices.DeleteFunc(slices.Clone(testClassRoles[pl.ClassID]), func(r string) bool { return r == pl.RoleID })
 }
 
-func TestRoleLimitsCountTheRoleShown(t *testing.T) {
-	of := testRoles{}
-	p := newPost(4)
+// The roles needed count each player as the role they show as: a Chanter
+// healing beside a Cleric counts as DPS, and doesn't fill a healer's place.
+func TestRoleNeedsCountTheRoleShown(t *testing.T) {
+	p := newPost(1)
 	p.LeaderClass, p.LeaderRole = "cleric", "healer"
-	p.RoleLimits = map[string]int{"healer": 1, "dps": 1}
+	p.RoleNeeds = map[string]int{"healer": 2}
 	chanter := Player{UserID: "c", ClassID: "chanter", RoleID: "healer"}
-	if _, full := p.RoleFull(chanter, nil); !full {
-		t.Error("by the role picked, the healers are full")
+	if p.Held(chanter, nil) {
+		t.Error("by the role picked, the Chanter fills the healer's place")
 	}
-	if role, full := p.RoleFull(chanter, of); full || role != "dps" {
-		t.Errorf("the Chanter counts as %s, full %v", role, full)
+	if _, ok := p.Fit(chanter, testRoles{}); ok {
+		t.Error("beside a Cleric, the Chanter fills the healer's place")
 	}
-	p.AddApplicant(chanter, of)
-	if got, _ := p.Accept([]string{"c"}, of); len(got) != 1 {
-		t.Fatal("the Chanter wasn't accepted")
+	if err := p.AddApplicant(chanter, testRoles{}); err != nil || !p.IsReserve("c") {
+		t.Errorf("the Chanter: err %v reserves %v", err, p.Reserves)
 	}
-	if err := p.AddApplicant(Player{UserID: "s", ClassID: "sorcerer", RoleID: "dps"}, of); err != nil || !p.IsReserve("s") {
-		t.Errorf("a DPS past the limit: err %v reserves %v", err, p.Reserves)
-	}
-	if p.RoleCount("dps", of) != 1 || p.RoleCount("healer", of) != 1 {
-		t.Errorf("%d DPS, %d healers", p.RoleCount("dps", of), p.RoleCount("healer", of))
+	if p.RoleCount("healer", testRoles{}) != 1 {
+		t.Errorf("%d healers", p.RoleCount("healer", testRoles{}))
 	}
 }
 
-// A tank or healer whose role is at its limit plays DPS, if their class can
-// and DPS has room; otherwise they're a reserve.
-func TestFullRoleSwitches(t *testing.T) {
+// A player who would take a place held for a role still needed plays it
+// instead, if their class fills it: a Chanter or Cleric heals, a Templar
+// tanks. Otherwise they're a reserve, under the role they picked.
+func TestHeldRoleSwitches(t *testing.T) {
 	roles := testRoles{}
-	p := newPost(4)
-	p.LeaderClass, p.LeaderRole = "templar", "tank"
-	p.RoleLimits = map[string]int{"tank": 1, "healer": 1, "dps": 2}
+	p := newPost(3)
+	p.LeaderClass, p.LeaderRole = "sorcerer", "dps"
+	p.RoleNeeds = map[string]int{"tank": 1, "healer": 1}
 
-	// Tina the Templar tank plays DPS; the leader sees her so.
-	tina := Player{UserID: "t", ClassID: "templar", RoleID: "tank"}
-	if fitted, ok := p.Fit(tina, roles); !ok || fitted.RoleID != "dps" {
-		t.Fatalf("Tina fits as %s, %v", fitted.RoleID, ok)
+	// With a place free, a Chanter plays DPS as picked.
+	if fitted, ok := p.Fit(Player{UserID: "c", ClassID: "chanter", RoleID: "dps"}, roles); !ok || fitted.RoleID != "dps" {
+		t.Fatalf("a Chanter with a place free fits as %s, %v", fitted.RoleID, ok)
 	}
-	if err := p.AddApplicant(tina, roles); err != nil {
-		t.Fatal(err)
+	p.AddApplicant(Player{UserID: "d", ClassID: "sorcerer", RoleID: "dps"}, roles)
+	p.Accept([]string{"d"}, roles)
+
+	// Now the places left are held: the Chanter heals, the Templar tanks,
+	// the Cleric heals, and the Ranger is a reserve.
+	for _, pl := range []Player{
+		{UserID: "c", ClassID: "chanter", RoleID: "dps"}, {UserID: "t", ClassID: "templar", RoleID: "dps"},
+		{UserID: "cl", ClassID: "cleric", RoleID: "dps"},
+	} {
+		if err := p.AddApplicant(pl, roles); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := p.Applicants; len(got) != 1 || got[0].RoleID != "dps" {
-		t.Fatalf("applicants %+v", got)
+	for id, want := range map[string]string{"c": "healer", "t": "tank", "cl": "healer"} {
+		if pl, ok := p.WaitingPlayer(id); !ok || p.IsReserve(id) || pl.RoleID != want {
+			t.Errorf("%s waits as %+v, want %s", id, pl, want)
+		}
 	}
-	// Gus the Gladiator can tank only here, so he is a reserve.
-	if err := p.AddApplicant(Player{UserID: "g", ClassID: "gladiator", RoleID: "tank"}, roles); err != nil || !p.IsReserve("g") {
-		t.Fatalf("Gus: err %v reserves %+v", err, p.Reserves)
+	p.AddApplicant(Player{UserID: "r", ClassID: "ranger", RoleID: "dps"}, roles)
+	if !p.IsReserve("r") || p.Reserves[0].RoleID != "dps" {
+		t.Fatalf("reserves %+v", p.Reserves)
 	}
-	// Cara the Chanter heals; Chad, another Chanter who would heal, plays
-	// DPS. (Beside a Cleric he would count as DPS anyway.)
-	p.AddApplicant(Player{UserID: "c", ClassID: "chanter", RoleID: "healer"}, roles)
-	if _, err := p.Accept([]string{"t", "c"}, roles); err != nil {
-		t.Fatal(err)
+
+	// A reserve the leader accepts switches as well.
+	p.AddReserve(Player{UserID: "g", ClassID: "gladiator", RoleID: "dps"}, roles)
+	got, err := p.Accept([]string{"c", "g"}, roles)
+	if err != nil || len(got) != 2 || got[0].RoleID != "healer" || got[1].RoleID != "tank" || p.Status != StatusFull {
+		t.Fatalf("accepted %+v, %v, status %s", got, err, p.Status)
 	}
-	p.Reserves = append(p.Reserves, Player{UserID: "ch", ClassID: "chanter", RoleID: "healer"})
-	got, err := p.Accept([]string{"ch"}, roles)
-	if err != nil || len(got) != 1 || got[0].RoleID != "dps" {
-		t.Fatalf("Chad: %+v %v", got, err)
-	}
-	if p.RoleCount("dps", roles) != 2 || p.RoleCount("tank", roles) != 1 || p.RoleCount("healer", roles) != 1 {
+	if p.RoleCount("tank", roles) != 1 || p.RoleCount("healer", roles) != 1 || p.RoleCount("dps", roles) != 2 {
 		t.Errorf("party %+v", p.Party())
-	}
-	// With DPS full too, a Templar tank stays a reserve.
-	if _, ok := p.Fit(Player{UserID: "x", ClassID: "templar", RoleID: "tank"}, roles); ok {
-		t.Error("a Templar fits past every limit")
-	}
-	// The reserve list keeps the role a player picked.
-	if !p.IsReserve("g") || p.Reserves[0].RoleID != "tank" {
-		t.Errorf("reserves %+v", p.Reserves)
 	}
 }

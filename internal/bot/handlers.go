@@ -68,7 +68,7 @@ func (b *Bot) onComponent(i *discordgo.Interaction, action, postID string, value
 			return b.update(i, b.managePanel(p, l))
 		}
 		size := b.game.DungeonOrUnknown(p.DungeonID).PartySizeFor(p.ModeID)
-		return b.showModal(i, b.rolesModal(customID(actRolesForm, p.ID), size, p.RoleLimits, l))
+		return b.showModal(i, b.rolesModal(customID(actRolesForm, p.ID), size, p.RoleNeeds, l))
 	case actCopy:
 		return b.showModal(i, b.copyModal(p, b.timeZone(userID, i.Locale), l))
 	case actInvite:
@@ -359,19 +359,20 @@ func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bo
 	pl := lfg.Player{UserID: userID, Name: name, ClassID: classID, RoleID: roleID, GS: gs,
 		GuildID: guildID, GuildName: b.guildName(guildID), Char: cleanChar(first(values["char"]))}
 	var pingLeader bool
-	// Why a player who didn't ask to be a reserve became one: the party is
-	// full, or else their role is.
+	// Why a player who didn't ask to be a reserve became one, or switched
+	// roles: the party is full, or else the places left are held for the
+	// roles it still needs, which heldFor names.
 	var wasFull bool
-	var fullRole string
+	var heldFor string
 	p, err := b.store.UpdatePost(postID, func(p *lfg.Post) error {
 		// The leader may have withdrawn the invitation meanwhile.
 		if !b.game.Fits(joinLooking(*p, userID), classID, roleID) {
 			return errChoiceGone
 		}
 		invited := p.IsInvited(userID)
-		wasFull, fullRole = p.Status == lfg.StatusFull, ""
-		if role, full := p.RoleFull(pl, b.roles()); full {
-			fullRole = role
+		wasFull, heldFor = p.Status == lfg.StatusFull, ""
+		if p.Held(pl, b.roles()) {
+			heldFor = b.stillNeeded(*p, false)
 		}
 		add := p.AddApplicant
 		if asReserve {
@@ -403,18 +404,18 @@ func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bo
 	// invited to, so they hear whom to look for in game right away.
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 	reserve := p.IsReserve(userID)
-	// A player whose role was at its limit may have switched to another.
+	// A player whose role would have taken a place held for another may
+	// have switched to a role the party still needs.
 	switched := ""
 	if joined, ok := personOn(p, userID); ok && joined.RoleID != pl.RoleID {
-		switched = l.T("join.switched", b.roleName(fullRole), b.roleName(joined.RoleID)) + "\n"
+		switched = l.T("join.switched", heldFor, b.roleName(joined.RoleID)) + "\n"
 		pl = joined
 	}
 	switch {
 	case reserve && asReserve && !p.Rally:
 		err = b.reply(i, notice(colorFull, l.T("join.reserve_chosen", dungeon.Name, b.bringing(p, pl), len(p.Reserves))))
-	case reserve && !wasFull && fullRole != "":
-		err = b.reply(i, notice(colorFull, l.T("join.reserve_role", dungeon.Name, b.bringing(p, pl), len(p.Reserves),
-			b.roleName(fullRole))))
+	case reserve && !wasFull && heldFor != "":
+		err = b.reply(i, notice(colorFull, l.T("join.reserve_held", dungeon.Name, b.bringing(p, pl), len(p.Reserves), heldFor)))
 	case reserve:
 		err = b.reply(i, notice(colorFull, l.T(textFor("join.reserve", p.Rally), dungeon.Name, b.bringing(p, pl), len(p.Reserves))))
 	case p.Rally:
@@ -519,8 +520,8 @@ func firstPings(p *lfg.Post, removals ...lfg.Removal) []lfg.Player {
 }
 
 // onAccept takes players into the party, from the manage panel. Those whose
-// role is at its limit switch to another if they can, or else stay where
-// they are; the panel says so.
+// role would take a place held for another switch to a role the party
+// still needs if they can, or else stay where they are; the panel says so.
 func (b *Bot) onAccept(i *discordgo.Interaction, p lfg.Post, userIDs []string) error {
 	l := lang(i)
 	// Players are pinged the first time they get into this party only.
@@ -561,14 +562,14 @@ func (b *Bot) onAccept(i *discordgo.Interaction, p lfg.Post, userIDs []string) e
 	}
 	var done []string
 	if len(switched) > 0 {
-		done = append(done, l.T("manage.switched", strings.Join(switched, ", ")))
+		done = append(done, l.T("roles.switched", strings.Join(switched, ", ")))
 	}
 	if len(held) > 0 {
 		names := make([]string, 0, len(held))
 		for _, pl := range held {
 			names = append(names, "**"+escape(pl.Name)+"** ("+b.roleName(b.shownRole(withPlayer(p, pl), pl))+")")
 		}
-		done = append(done, l.T("manage.role_full", strings.Join(names, ", ")))
+		done = append(done, l.T("roles.held", strings.Join(names, ", "), b.stillNeeded(p, false)))
 	}
 	err = b.update(i, b.managePanelSaying(p, strings.Join(done, "\n"), l))
 	b.welcome(p, fresh, false)
@@ -590,7 +591,7 @@ func (b *Bot) roleName(roleID string) string {
 	return roleID
 }
 
-// onRolesSubmit applies the role limits from the form on the manage panel,
+// onRolesSubmit applies the roles needed from the form on the manage panel,
 // and redraws the panel. The threads hear what changed.
 func (b *Bot) onRolesSubmit(i *discordgo.Interaction, postID string) error {
 	userID, _ := interactionUser(i)
@@ -602,11 +603,13 @@ func (b *Bot) onRolesSubmit(i *discordgo.Interaction, postID string) error {
 	case userID != before.LeaderID:
 		return b.reply(i, notice(colorClosed, l.T("manage.only_leader")))
 	}
-	limits := b.roleLimits(modalValues(i.ModalSubmitData().Components))
-	p, err := b.store.UpdatePost(postID, func(p *lfg.Post) error { return p.SetRoleLimits(limits) })
+	needs := b.roleNeeds(modalValues(i.ModalSubmitData().Components))
+	p, err := b.store.UpdatePost(postID, func(p *lfg.Post) error { return p.SetRoleNeeds(needs, b.roles()) })
 	switch {
 	case errors.Is(err, lfg.ErrNotFound):
 		return b.update(i, notice(colorClosed, errorText(err, l)))
+	case errors.Is(err, lfg.ErrNeedsTooMany):
+		return b.update(i, b.managePanelSaying(p, l.T("roles.too_many", p.Missing), l))
 	case err != nil:
 		// It ended meanwhile; show it as it is.
 		return b.update(i, b.managePanel(p, l))
@@ -723,7 +726,7 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 func (b *Bot) announceChanges(before, after lfg.Post) {
 	if before.StartAt.Equal(after.StartAt) && before.MinGS == after.MinGS && before.Note == after.Note &&
 		slices.Equal(before.LookingFor, after.LookingFor) && before.Faction == after.Faction && before.Server == after.Server &&
-		maps.Equal(before.RoleLimits, after.RoleLimits) {
+		maps.Equal(before.RoleNeeds, after.RoleNeeds) {
 		return
 	}
 	b.learnMembers(after, after.GuildIDs())
