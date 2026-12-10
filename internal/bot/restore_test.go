@@ -3,6 +3,7 @@ package bot
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -102,6 +103,10 @@ func TestCardsReadBack(t *testing.T) {
 		"players found outside": func(p *lfg.Post) {
 			p.Accepted, p.Missing = []lfg.Player{tom}, 1
 		},
+		"role limits": func(p *lfg.Post) {
+			p.Accepted, p.Missing = []lfg.Player{tom, amy}, 1
+			p.RoleLimits = map[string]int{"tank": 1, "healer": 2, "dps": 3}
+		},
 		"nobody yet": func(p *lfg.Post) {},
 		"mode with a dot": func(p *lfg.Post) {
 			p.DungeonID, p.ModeID, p.MinGS = "deus-research-base", "stage-2", 1900
@@ -172,6 +177,9 @@ func TestCardsReadBack(t *testing.T) {
 					}
 					if !got.StartAt.Equal(p.StartAt) {
 						t.Errorf("start %v, want %v", got.StartAt, p.StartAt)
+					}
+					if !maps.Equal(got.RoleLimits, p.RoleLimits) {
+						t.Errorf("role limits %v, want %v", got.RoleLimits, p.RoleLimits)
 					}
 					if p.Status == lfg.StatusOpen && !slices.Equal(got.LookingFor, p.LookingFor) {
 						t.Errorf("looking for %v, want %v", got.LookingFor, p.LookingFor)

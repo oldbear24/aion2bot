@@ -68,6 +68,13 @@ const (
 	actCopyForm = "copyform"
 	actInvite   = "invite"
 	actUninvite = "uninvite"
+	// A player signs up as a reserve straight away, on a dungeon party that
+	// still has room, and the leader limits how many players of each role
+	// the party takes.
+	actReserve     = "reserve"
+	actReserveForm = "reserveform"
+	actRoles       = "roles"
+	actRolesForm   = "rolesform"
 )
 
 // The /lfg panel uses "lfgd:<field>", the /lfg-abyss panel "lfga:<field>".
@@ -83,6 +90,7 @@ const (
 	fieldPlays       = "plays"
 	fieldFaction     = "faction"
 	fieldDetails     = "details"
+	fieldRoles       = "roles"
 	fieldPost        = "post"
 	fieldCancel      = "cancel"
 )
@@ -141,7 +149,12 @@ func (b *Bot) postCard(p lfg.Post, guildID, pingRoleID string, l i18n.Lang) []di
 	}
 	header += "\n" + b.statusLine(p, l)
 
+	// The status stays the heading's last line, which a lost post is read
+	// back from (see readHeading); the role limits follow the start.
 	info := l.T("card.start") + postStart(p, l)
+	if line := b.roleLimitsLine(p, l); line != "" && p.Active() {
+		info += "\n" + line
+	}
 
 	var body []discordgo.MessageComponent
 	if dungeon.Image != "" {
@@ -162,13 +175,18 @@ func (b *Bot) postCard(p lfg.Post, guildID, pingRoleID string, l i18n.Lang) []di
 	if p.Status == lfg.StatusFull {
 		join.Label, join.Style, join.Emoji = l.T("card.join_reserve"), discordgo.PrimaryButton, emoji("🪑")
 	}
-	body = append(body, discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-		join,
+	buttons := []discordgo.MessageComponent{join}
+	// Once the party is full, Join signs players up as reserves anyway.
+	if p.Status == lfg.StatusOpen && !p.Rally {
+		buttons = append(buttons, reserveButton(p.ID, l))
+	}
+	buttons = append(buttons,
 		discordgo.Button{CustomID: customID(actLeave, p.ID), Label: l.T("card.leave"), Style: discordgo.SecondaryButton,
 			Disabled: !p.Active()},
 		// Manage stays on after the post ends, so the leader can reopen it.
 		manageButton(p.ID, true, l),
-	}})
+	)
+	body = append(body, discordgo.ActionsRow{Components: buttons})
 
 	footer := l.T("card.footer_open", p.ID, p.ExpiresAt.Unix())
 	if !p.Active() {
@@ -248,6 +266,72 @@ func (b *Bot) statusLine(p lfg.Post, l i18n.Lang) string {
 		return l.T("card.closed")
 	}
 	return l.T("card.expired")
+}
+
+// roleLimitsLine is how many players of each limited role a dungeon party
+// has, against its limit: "Roles: 🟦 Tank 1/2 · 🟩 Healer 2/2". Each player
+// counts as the role they show as. It is empty without limits.
+func (b *Bot) roleLimitsLine(p lfg.Post, l i18n.Lang) string {
+	if p.Rally || len(p.RoleLimits) == 0 {
+		return ""
+	}
+	var parts []string
+	for _, r := range b.game.Roles {
+		if limit, ok := p.RoleLimits[r.ID]; ok {
+			parts = append(parts, strings.TrimSpace(r.Emoji+" "+r.Name)+" "+strconv.Itoa(p.RoleCount(r.ID, b.roles()))+"/"+strconv.Itoa(limit))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return l.T("card.roles", strings.Join(parts, " · "))
+}
+
+// limitsList is "🟦 Tank 2 · 🟩 Healer 2", the most players of each role a
+// party takes, or "none" without limits.
+func (b *Bot) limitsList(limits map[string]int, l i18n.Lang) string {
+	var parts []string
+	for _, r := range b.game.Roles {
+		if limit, ok := limits[r.ID]; ok && limit > 0 {
+			parts = append(parts, strings.TrimSpace(r.Emoji+" "+r.Name)+" "+strconv.Itoa(limit))
+		}
+	}
+	if len(parts) == 0 {
+		return l.T("roles.none")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// postRoles tells posts about the classes in game.json, for their role
+// limits.
+type postRoles struct{ b *Bot }
+
+func (b *Bot) roles() lfg.Roles { return postRoles{b} }
+
+// RoleOf is the role a player counts as on a post: the one they show as
+// there (see shownRole).
+func (r postRoles) RoleOf(p *lfg.Post, pl lfg.Player) string { return r.b.shownRole(*p, pl) }
+
+// Instead lists the fallback roles a player's class also fills, which they
+// switch to when the role they picked is at its limit: those the post is
+// looking for, or any, for a player it invited.
+func (r postRoles) Instead(p *lfg.Post, pl lfg.Player) []string {
+	var out []string
+	for _, role := range r.b.game.Roles {
+		if role.Fallback && role.ID != pl.RoleID && r.b.game.Fits(joinLooking(*p, pl.UserID), pl.ClassID, role.ID) {
+			out = append(out, role.ID)
+		}
+	}
+	return out
+}
+
+// plainRoleName is a role's name, for menus and forms, which show no
+// custom emojis.
+func (b *Bot) plainRoleName(roleID string) string {
+	if r, ok := b.game.Role(roleID); ok {
+		return r.Name
+	}
+	return roleID
 }
 
 // difficultyLine is "**Conquest [Hard]** · GS 4,500+", or less when the
@@ -430,20 +514,94 @@ func (b *Bot) draftPanel(d draft, l i18n.Lang) discordgo.MessageComponent {
 	summary := detailsSummary(d.MinGS, b.gameMinGS(d), start, d.Note, l)
 	if d.Abyss {
 		summary += "\n" + serverSummary(d.Server, l)
+	} else {
+		limits := l.T("draft.roles_none")
+		if len(d.RoleLimits) > 0 {
+			limits = b.limitsList(d.RoleLimits, l)
+		}
+		summary += "\n" + l.T("draft.roles", limits)
 	}
 	comps = append(comps, text(summary))
 	if d.Problem != "" {
 		comps = append(comps, text("⚠️ "+l.T(d.Problem)))
 	}
 
-	comps = append(comps, discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+	buttons := []discordgo.MessageComponent{
 		discordgo.Button{CustomID: id(fieldDetails), Label: l.T("draft.details"), Style: discordgo.SecondaryButton,
 			Emoji: emoji("✏️")},
+	}
+	if !d.Abyss {
+		buttons = append(buttons, rolesButton(id(fieldRoles), l))
+	}
+	buttons = append(buttons,
 		discordgo.Button{CustomID: id(fieldPost), Label: l.T("draft.post"), Style: discordgo.SuccessButton,
 			Emoji: emoji("📣"), Disabled: !chosen || len(d.LookingFor) == 0 || b.needsFaction(d)},
 		discordgo.Button{CustomID: id(fieldCancel), Label: l.T("draft.cancel"), Style: discordgo.SecondaryButton},
-	}})
+	)
+	comps = append(comps, discordgo.ActionsRow{Components: buttons})
 	return container(colorOpen, comps...)
+}
+
+// rolesButton opens the form that limits how many players of each role a
+// dungeon party takes.
+func rolesButton(id string, l i18n.Lang) discordgo.Button {
+	return discordgo.Button{CustomID: id, Label: l.T("manage.roles"), Style: discordgo.SecondaryButton, Emoji: emoji("👥")}
+}
+
+// reserveButton opens the join form for a reserve's place, on a dungeon
+// party that still has room.
+func reserveButton(postID string, l i18n.Lang) discordgo.Button {
+	return discordgo.Button{CustomID: customID(actReserve, postID), Label: l.T("card.reserve"), Style: discordgo.SecondaryButton,
+		Emoji: emoji("🪑")}
+}
+
+// maxRoleLimits is how many roles the role limits form asks about: a modal
+// holds five components.
+const maxRoleLimits = 5
+
+// rolesModal asks the leader how many players of each role the party takes
+// at most, the leader included, up to the party's size; "No limit" is the
+// default.
+func (b *Bot) rolesModal(id string, size int, limits map[string]int, l i18n.Lang) modal {
+	if size < 2 {
+		size = b.game.MaxMissing + 1
+	}
+	size = min(size, maxSelectValues-1)
+	var comps []discordgo.MessageComponent
+	for _, r := range b.game.Roles[:min(len(b.game.Roles), maxRoleLimits)] {
+		opts := []discordgo.SelectMenuOption{{Label: l.T("roles.no_limit"), Value: "0", Default: limits[r.ID] < 1}}
+		for n := 1; n <= size; n++ {
+			opts = append(opts, discordgo.SelectMenuOption{Label: l.N(n, "n.player"), Value: strconv.Itoa(n),
+				Emoji: emoji(r.Emoji), Default: limits[r.ID] == n})
+		}
+		// A limit past the party's size, kept from a bigger dungeon, stays
+		// on offer.
+		if n := limits[r.ID]; n > size {
+			opts = append(opts, discordgo.SelectMenuOption{Label: l.N(n, "n.player"), Value: strconv.Itoa(n),
+				Emoji: emoji(r.Emoji), Default: true})
+		}
+		comps = append(comps, discordgo.Label{
+			Label:       truncate(l.T("roles.label", r.Name), 45),
+			Description: truncate(l.T("roles.help"), 100),
+			Component: modalSelect{CustomID: roleLimitID(r.ID), Placeholder: l.T("roles.no_limit"), MinValues: 1, MaxValues: 1,
+				Options: opts},
+		})
+	}
+	return modal{CustomID: id, Title: l.T("roles.title"), Components: comps}
+}
+
+func roleLimitID(roleID string) string { return "limit:" + roleID }
+
+// roleLimits reads the role limits form back; "No limit" leaves a role
+// out.
+func (b *Bot) roleLimits(values map[string][]string) map[string]int {
+	limits := map[string]int{}
+	for _, r := range b.game.Roles {
+		if n, err := strconv.Atoi(first(values[roleLimitID(r.ID)])); err == nil && n > 0 {
+			limits[r.ID] = n
+		}
+	}
+	return lfg.CleanLimits(limits)
 }
 
 // sizeOptions offers the group sizes of a rally: no limit, then every
@@ -577,9 +735,12 @@ func detailsSummary(minGS, gameGS int, start, note string, l i18n.Lang) string {
 
 // joinModal asks a player for their class, the role they fill with it, and
 // their gear score. Only combinations the post is looking for are offered,
-// and the player's saved profile is filled in. A player the leader invited
-// can bring any of them, and needs no gear score.
-func (b *Bot) joinModal(p lfg.Post, prof lfg.Profile, invited bool, l i18n.Lang) modal {
+// and the player's saved profile is filled in; those whose role is at its
+// limit say the role the player switches to, or that they'd be a reserve.
+// A player the leader invited
+// can bring any of them, and needs no gear score. reserve opens it for a
+// reserve's place.
+func (b *Bot) joinModal(p lfg.Post, prof lfg.Profile, invited, reserve bool, l i18n.Lang) modal {
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 	gs := ""
 	if prof.GS > 0 {
@@ -594,19 +755,35 @@ func (b *Bot) joinModal(p lfg.Post, prof lfg.Profile, invited bool, l i18n.Lang)
 	if invited {
 		looking, choiceHelp, gsHelp = []string{config.AnyID}, l.T("join.invited_choice"), l.T("join.invited_gs")
 	}
-	title := l.T("join.title", dungeon.Name)
-	if p.Status == lfg.StatusFull {
+	reserve = reserve && !p.Rally
+	title, formID := l.T("join.title", dungeon.Name), customID(actJoinForm, p.ID)
+	if reserve {
+		formID = customID(actReserveForm, p.ID)
+	}
+	if p.Status == lfg.StatusFull || reserve {
 		title = l.T("join.title_reserve", dungeon.Name)
 	}
+	choices := b.choiceOptions(b.game.Choices(looking), profileChoice(prof))
+	if p.Status == lfg.StatusOpen && !reserve {
+		for n, o := range choices {
+			classID, roleID, _ := strings.Cut(o.Value, "|")
+			switch fitted, fits := p.Fit(lfg.Player{UserID: prof.UserID, ClassID: classID, RoleID: roleID}, b.roles()); {
+			case !fits:
+				choices[n].Description = l.T("join.role_full")
+			case fitted.RoleID != roleID:
+				choices[n].Description = l.T("join.role_switch", b.plainRoleName(fitted.RoleID))
+			}
+		}
+	}
 	m := modal{
-		CustomID: customID(actJoinForm, p.ID),
+		CustomID: formID,
 		Title:    truncate(title, 45),
 		Components: []discordgo.MessageComponent{
 			discordgo.Label{
 				Label:       l.T("join.choice"),
 				Description: truncate(choiceHelp, 100),
 				Component: modalSelect{CustomID: "choice", Placeholder: l.T("join.choice_ph"),
-					MinValues: 1, MaxValues: 1, Options: b.choiceOptions(b.game.Choices(looking), profileChoice(prof))},
+					MinValues: 1, MaxValues: 1, Options: choices},
 			},
 			discordgo.Label{
 				Label:       l.T("join.gs"),
@@ -675,6 +852,9 @@ func (b *Bot) manageView(p lfg.Post, done string, invites []discordgo.MessageCom
 	default:
 		head += l.T("manage.ended")
 	}
+	if line := b.roleLimitsLine(p, l); line != "" && p.Active() {
+		head += "\n" + line
+	}
 
 	deleteButton := discordgo.Button{CustomID: customID(actDelete, p.ID), Label: l.T("manage.delete"),
 		Style: discordgo.DangerButton, Emoji: emoji("🗑️")}
@@ -714,6 +894,7 @@ func (b *Bot) manageView(p lfg.Post, done string, invites []discordgo.MessageCom
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
 			discordgo.Button{CustomID: customID(actEdit, p.ID), Label: l.T("draft.details"), Style: discordgo.SecondaryButton,
 				Emoji: emoji("✏️")},
+			rolesButton(customID(actRoles, p.ID), l),
 			discordgo.Button{CustomID: customID(actMove, p.ID), Label: l.T("manage.move"), Style: discordgo.SecondaryButton,
 				Emoji: emoji("🗺️")},
 			discordgo.Button{CustomID: customID(actLess, p.ID), Label: l.T("manage.less"),

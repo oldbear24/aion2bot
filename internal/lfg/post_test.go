@@ -15,19 +15,19 @@ func newPost(missing int) Post {
 func TestJoinAcceptLeave(t *testing.T) {
 	p := newPost(2)
 	for _, pl := range []Player{{UserID: "a", RoleID: "tank"}, {UserID: "b", RoleID: "healer"}, {UserID: "c", RoleID: "dps"}} {
-		if err := p.AddApplicant(pl); err != nil {
+		if err := p.AddApplicant(pl, nil); err != nil {
 			t.Fatalf("join %s: %v", pl.UserID, err)
 		}
 	}
-	if err := p.AddApplicant(Player{UserID: "a"}); !errors.Is(err, ErrAlreadyJoined) {
+	if err := p.AddApplicant(Player{UserID: "a"}, nil); !errors.Is(err, ErrAlreadyJoined) {
 		t.Fatalf("double join: got %v", err)
 	}
-	if err := p.AddApplicant(Player{UserID: "leader"}); !errors.Is(err, ErrIsLeader) {
+	if err := p.AddApplicant(Player{UserID: "leader"}, nil); !errors.Is(err, ErrIsLeader) {
 		t.Fatalf("leader join: got %v", err)
 	}
 
 	// Only two slots, so the third pick is ignored.
-	got, err := p.Accept([]string{"a", "b", "c"})
+	got, err := p.Accept([]string{"a", "b", "c"}, nil)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("accept: got %d players, err %v", len(got), err)
 	}
@@ -35,7 +35,7 @@ func TestJoinAcceptLeave(t *testing.T) {
 		t.Fatalf("after accept: missing %d status %s applicants %d filled %v", p.Missing, p.Status, len(p.Applicants), p.FilledAt)
 	}
 	// Joining a full party makes a reserve.
-	if err := p.AddApplicant(Player{UserID: "d", RoleID: "dps"}); err != nil || !p.IsReserve("d") {
+	if err := p.AddApplicant(Player{UserID: "d", RoleID: "dps"}, nil); err != nil || !p.IsReserve("d") {
 		t.Fatalf("join full post: err %v reserves %v", err, p.Reserves)
 	}
 
@@ -52,19 +52,19 @@ func TestJoinAcceptLeave(t *testing.T) {
 	}
 
 	// The leader can still pick a reserve for the free slot.
-	if got, _ := p.Accept([]string{"d"}); len(got) != 1 || p.Status != StatusFull || len(p.Reserves) != 0 {
+	if got, _ := p.Accept([]string{"d"}, nil); len(got) != 1 || p.Status != StatusFull || len(p.Reserves) != 0 {
 		t.Fatalf("accept reserve: got %v status %s reserves %v", got, p.Status, p.Reserves)
 	}
 }
 
 func TestReserveTakesFreedSlot(t *testing.T) {
 	p := newPost(2)
-	p.AddApplicant(Player{UserID: "tank", RoleID: "tank"})
-	p.AddApplicant(Player{UserID: "healer", RoleID: "healer"})
-	p.Accept([]string{"tank", "healer"})
+	p.AddApplicant(Player{UserID: "tank", RoleID: "tank"}, nil)
+	p.AddApplicant(Player{UserID: "healer", RoleID: "healer"}, nil)
+	p.Accept([]string{"tank", "healer"}, nil)
 	filled := p.FilledAt
 	for _, pl := range []Player{{UserID: "dps1", RoleID: "dps"}, {UserID: "healer2", RoleID: "healer"}, {UserID: "healer3", RoleID: "healer"}} {
-		if err := p.AddApplicant(pl); err != nil {
+		if err := p.AddApplicant(pl, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,9 +91,9 @@ func TestReserveTakesFreedSlot(t *testing.T) {
 
 	// Reserves count towards the players waiting.
 	for n := len(p.Reserves); n < MaxApplicants; n++ {
-		p.AddApplicant(Player{UserID: fmt.Sprint("r", n)})
+		p.AddApplicant(Player{UserID: fmt.Sprint("r", n)}, nil)
 	}
-	if err := p.AddApplicant(Player{UserID: "late"}); !errors.Is(err, ErrTooManyJoined) {
+	if err := p.AddApplicant(Player{UserID: "late"}, nil); !errors.Is(err, ErrTooManyJoined) {
 		t.Fatalf("join crowded post: got %v", err)
 	}
 }
@@ -115,10 +115,10 @@ func TestStartChangeRemindsAgain(t *testing.T) {
 func TestGearScoreRequirement(t *testing.T) {
 	p := newPost(2)
 	p.MinGS = 3000
-	if err := p.AddApplicant(Player{UserID: "low", GS: 2999}); !errors.Is(err, ErrGearScore) {
+	if err := p.AddApplicant(Player{UserID: "low", GS: 2999}, nil); !errors.Is(err, ErrGearScore) {
 		t.Fatalf("below requirement: got %v", err)
 	}
-	if err := p.AddApplicant(Player{UserID: "ok", GS: 3000}); err != nil {
+	if err := p.AddApplicant(Player{UserID: "ok", GS: 3000}, nil); err != nil {
 		t.Fatalf("at requirement: %v", err)
 	}
 }
@@ -128,7 +128,7 @@ func TestSetDetails(t *testing.T) {
 	ttl := 3 * time.Hour
 	p := newPost(2)
 	p.ExpiresAt = now.Add(time.Hour)
-	if err := p.AddApplicant(Player{UserID: "low", GS: 2000}); err != nil {
+	if err := p.AddApplicant(Player{UserID: "low", GS: 2000}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -167,11 +167,11 @@ func TestSetDetails(t *testing.T) {
 func TestPeople(t *testing.T) {
 	p := newPost(2)
 	p.GuildID = "g1"
-	p.AddApplicant(Player{UserID: "a", GuildID: "g2"})
-	p.AddApplicant(Player{UserID: "b", GuildID: "g1"})
-	p.Accept([]string{"b"})
+	p.AddApplicant(Player{UserID: "a", GuildID: "g2"}, nil)
+	p.AddApplicant(Player{UserID: "b", GuildID: "g1"}, nil)
+	p.Accept([]string{"b"}, nil)
 	p.AdjustMissing(-1, 9)
-	p.AddApplicant(Player{UserID: "c", GuildID: "g2"})
+	p.AddApplicant(Player{UserID: "c", GuildID: "g2"}, nil)
 	var ids []string
 	for _, pl := range p.People() {
 		ids = append(ids, pl.UserID+"@"+pl.GuildID)
@@ -198,16 +198,16 @@ func TestAdjustMissingAndClose(t *testing.T) {
 	if err := p.AdjustMissing(1, 9); !errors.Is(err, ErrNotOpen) {
 		t.Fatalf("adjust closed post: got %v", err)
 	}
-	if _, err := p.Accept([]string{"x"}); !errors.Is(err, ErrNotOpen) {
+	if _, err := p.Accept([]string{"x"}, nil); !errors.Is(err, ErrNotOpen) {
 		t.Fatalf("accept on closed post: got %v", err)
 	}
 }
 
 func TestMoveKeepsTheParty(t *testing.T) {
 	p := newPost(4)
-	p.AddApplicant(Player{UserID: "a"})
-	p.Accept([]string{"a"})
-	p.AddApplicant(Player{UserID: "w"})
+	p.AddApplicant(Player{UserID: "a"}, nil)
+	p.Accept([]string{"a"}, nil)
+	p.AddApplicant(Player{UserID: "w"}, nil)
 	// Leader and a in a party of 5, one more found outside the bot: 2 missing.
 	p.AdjustMissing(-1, 4)
 
@@ -237,8 +237,8 @@ func TestReopen(t *testing.T) {
 	now := time.Now()
 	p := newPost(2)
 	p.ExpiresAt = now.Add(time.Hour)
-	p.AddApplicant(Player{UserID: "a"})
-	p.Accept([]string{"a"})
+	p.AddApplicant(Player{UserID: "a"}, nil)
+	p.Accept([]string{"a"}, nil)
 	if err := p.Reopen(time.Hour, now); !errors.Is(err, ErrStillOpen) {
 		t.Fatalf("reopen an open post: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestReopen(t *testing.T) {
 func TestRallyJoinsStraightIn(t *testing.T) {
 	p := Post{LeaderID: "leader", Rally: true, Size: 3, Status: StatusOpen, LookingFor: []string{"any"}}
 	for _, pl := range []Player{{UserID: "a", RoleID: "dps"}, {UserID: "b", RoleID: "tank"}, {UserID: "c", RoleID: "healer"}, {UserID: "d", RoleID: "dps"}} {
-		if err := p.AddApplicant(pl); err != nil {
+		if err := p.AddApplicant(pl, nil); err != nil {
 			t.Fatalf("join %s: %v", pl.UserID, err)
 		}
 	}
@@ -287,7 +287,7 @@ func TestRallyJoinsStraightIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n := range 40 {
-		if err := p.AddApplicant(Player{UserID: fmt.Sprint("p", n)}); err != nil {
+		if err := p.AddApplicant(Player{UserID: fmt.Sprint("p", n)}, nil); err != nil {
 			t.Fatalf("join %d: %v", n, err)
 		}
 	}
@@ -322,10 +322,10 @@ func TestHandOver(t *testing.T) {
 			{UserID: "a", Name: "Ann", ClassID: "templar", RoleID: "tank", GS: 3000, GuildID: "g2", GuildName: "Two", Char: "Annie"},
 			{UserID: "b", Name: "Bob", ClassID: "ranger", RoleID: "dps", GuildID: "g1"},
 		} {
-			p.AddApplicant(pl)
+			p.AddApplicant(pl, nil)
 		}
-		p.Accept([]string{"a", "b"})
-		p.AddApplicant(Player{UserID: "w", RoleID: "dps"})
+		p.Accept([]string{"a", "b"}, nil)
+		p.AddApplicant(Player{UserID: "w", RoleID: "dps"}, nil)
 		return p
 	}
 
@@ -458,5 +458,225 @@ func TestShowCharacter(t *testing.T) {
 
 	if !p.Plays("u", "ALT") || p.Plays("u", "Main") || !p.Plays("leader", "main") || p.Plays("leader2", "") {
 		t.Error("Plays")
+	}
+}
+
+// A player can sign up as a reserve while the party still has room: they
+// move up when a player with their role leaves, or the leader takes them in.
+func TestSignUpAsReserve(t *testing.T) {
+	p := newPost(2)
+	if err := p.AddReserve(Player{UserID: "r", RoleID: "dps"}, nil); err != nil || !p.IsReserve("r") || p.Status != StatusOpen || p.Missing != 2 {
+		t.Fatalf("reserve: err %v reserves %v status %s missing %d", err, p.Reserves, p.Status, p.Missing)
+	}
+	p.AddApplicant(Player{UserID: "a", RoleID: "dps"}, nil)
+	p.Accept([]string{"a"}, nil)
+	if r, _ := p.Remove("a"); r.Promoted == nil || r.Promoted.UserID != "r" || !p.InParty("r") {
+		t.Fatalf("the reserve didn't move up: %+v", r)
+	}
+	p.AddReserve(Player{UserID: "s", RoleID: "tank"}, nil)
+	if got, _ := p.Accept([]string{"s"}, nil); len(got) != 1 || p.Status != StatusFull {
+		t.Fatalf("the leader couldn't take the reserve in: %v, status %s", got, p.Status)
+	}
+
+	// The gear score still counts, unless they were invited; their
+	// invitation is used up.
+	p = newPost(2)
+	p.MinGS = 3000
+	if err := p.AddReserve(Player{UserID: "low", GS: 100}, nil); !errors.Is(err, ErrGearScore) {
+		t.Errorf("a reserve below the gear score: %v", err)
+	}
+	p.Invite(Invite{UserID: "inv"})
+	if err := p.AddReserve(Player{UserID: "inv", GS: 100}, nil); err != nil || !p.IsReserve("inv") || p.IsInvited("inv") || p.Missing != 2 {
+		t.Errorf("an invited reserve: err %v reserves %v invites %v", err, p.Reserves, p.Invites)
+	}
+	// Nobody joins a crowded post as a reserve, invited or not.
+	for n := len(p.Reserves); n < MaxApplicants; n++ {
+		p.AddReserve(Player{UserID: fmt.Sprint("r", n), GS: 3000}, nil)
+	}
+	p.Invite(Invite{UserID: "late"})
+	if err := p.AddReserve(Player{UserID: "late"}, nil); !errors.Is(err, ErrTooManyJoined) {
+		t.Errorf("a reserve on a crowded post: %v", err)
+	}
+
+	// A rally takes players straight in.
+	r := Post{LeaderID: "leader", Rally: true, Status: StatusOpen, LookingFor: []string{"any"}}
+	if err := r.AddReserve(Player{UserID: "x"}, nil); err != nil || !r.InParty("x") {
+		t.Errorf("a rally's reserve: err %v party %v", err, r.Accepted)
+	}
+}
+
+// Past a role's limit, players join as reserves, and the leader can't take
+// them into the party until one of that role leaves or the limit goes up.
+func TestRoleLimits(t *testing.T) {
+	p := newPost(4)
+	p.LeaderRole = "healer"
+	p.RoleLimits = map[string]int{"healer": 2, "tank": 1}
+	for _, pl := range []Player{{UserID: "h1", RoleID: "healer"}, {UserID: "t1", RoleID: "tank"}, {UserID: "t2", RoleID: "tank"},
+		{UserID: "d1", RoleID: "dps"}} {
+		if err := p.AddApplicant(pl, nil); err != nil || !slices.ContainsFunc(p.Applicants, func(a Player) bool { return a.UserID == pl.UserID }) {
+			t.Fatalf("join %s: %v", pl.UserID, err)
+		}
+	}
+	// The second tank waits: the first one filled the tanks.
+	got, _ := p.Accept([]string{"h1", "t1", "t2", "d1"}, nil)
+	var ids []string
+	for _, pl := range got {
+		ids = append(ids, pl.UserID)
+	}
+	if !slices.Equal(ids, []string{"h1", "t1", "d1"}) || p.Missing != 1 || len(p.Applicants) != 1 {
+		t.Fatalf("accepted %v, missing %d, waiting %v", ids, p.Missing, p.Applicants)
+	}
+	if n := p.RoleCount("healer", nil); n != 2 {
+		t.Errorf("%d healers, the leader included, want 2", n)
+	}
+
+	// The healers are full, so a healer is a reserve while the party has
+	// room, invited or not.
+	if role, full := p.RoleFull(Player{UserID: "h2", RoleID: "healer"}, nil); !full || role != "healer" {
+		t.Errorf("healers full: %v %s", full, role)
+	}
+	if _, full := p.RoleFull(Player{UserID: "d2", RoleID: "dps"}, nil); full {
+		t.Error("a role without a limit is full")
+	}
+	p.AddApplicant(Player{UserID: "h2", RoleID: "healer"}, nil)
+	p.Invite(Invite{UserID: "h3"})
+	p.AddApplicant(Player{UserID: "h3", RoleID: "healer"}, nil)
+	if !p.IsReserve("h2") || !p.IsReserve("h3") || p.Missing != 1 || p.Status != StatusOpen {
+		t.Fatalf("healers past the limit: reserves %v, missing %d", p.Reserves, p.Missing)
+	}
+	// A healer who leaves makes room for the first healer reserve.
+	if r, _ := p.Remove("h1"); r.Promoted == nil || r.Promoted.UserID != "h2" {
+		t.Errorf("promoted %+v", r.Promoted)
+	}
+
+	// A higher limit lets the leader take the second tank in; a limit
+	// below one is none.
+	if err := p.SetRoleLimits(map[string]int{"tank": 2, "healer": 2, "dps": 0}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.RoleLimits) != 2 || p.RoleLimits["tank"] != 2 {
+		t.Errorf("limits %v", p.RoleLimits)
+	}
+	if got, _ := p.Accept([]string{"t2"}, nil); len(got) != 1 || p.Status != StatusFull {
+		t.Errorf("accepted %v, status %s", got, p.Status)
+	}
+	if p.SetRoleLimits(nil); p.RoleLimits != nil {
+		t.Errorf("no limits: %v", p.RoleLimits)
+	}
+
+	// A copy keeps the limits, apart from the original.
+	p.SetRoleLimits(map[string]int{"tank": 2})
+	c := p.Copy(CopyNobody, time.Time{}, "", time.Hour, time.Now(), nil)
+	c.RoleLimits["tank"] = 9
+	if p.RoleLimits["tank"] != 2 {
+		t.Error("the copy shares its limits with the original")
+	}
+
+	// A rally has none.
+	r := Post{LeaderID: "leader", Rally: true, Status: StatusOpen, LookingFor: []string{"any"}, RoleLimits: map[string]int{"dps": 1}}
+	if err := r.SetRoleLimits(map[string]int{"dps": 1}); !errors.Is(err, ErrRally) {
+		t.Errorf("a rally's limits: %v", err)
+	}
+	for _, id := range []string{"x", "y"} {
+		if r.AddApplicant(Player{UserID: id, RoleID: "dps"}, nil); !r.InParty(id) {
+			t.Errorf("a rally held %s back", id)
+		}
+	}
+	ended := newPost(1)
+	ended.Close(StatusClosed, time.Now())
+	if err := ended.SetRoleLimits(map[string]int{"dps": 1}); !errors.Is(err, ErrNotOpen) {
+		t.Errorf("limits on an ended post: %v", err)
+	}
+}
+
+// The limits count each player as the role they show as: a Chanter healing
+// beside a Cleric counts as DPS.
+// testRoles knows the classes as game.json does: a Chanter heals as a
+// backup beside a Cleric, and a Templar or Chanter can play DPS.
+type testRoles struct{}
+
+func (testRoles) RoleOf(p *Post, pl Player) string {
+	cleric := slices.ContainsFunc(p.Party(), func(m Player) bool { return m.ClassID == "cleric" })
+	if pl.ClassID == "chanter" && pl.RoleID == "healer" && cleric {
+		return "dps"
+	}
+	return pl.RoleID
+}
+
+func (testRoles) Instead(p *Post, pl Player) []string {
+	if (pl.ClassID == "templar" || pl.ClassID == "chanter") && pl.RoleID != "dps" {
+		return []string{"dps"}
+	}
+	return nil
+}
+
+func TestRoleLimitsCountTheRoleShown(t *testing.T) {
+	of := testRoles{}
+	p := newPost(4)
+	p.LeaderClass, p.LeaderRole = "cleric", "healer"
+	p.RoleLimits = map[string]int{"healer": 1, "dps": 1}
+	chanter := Player{UserID: "c", ClassID: "chanter", RoleID: "healer"}
+	if _, full := p.RoleFull(chanter, nil); !full {
+		t.Error("by the role picked, the healers are full")
+	}
+	if role, full := p.RoleFull(chanter, of); full || role != "dps" {
+		t.Errorf("the Chanter counts as %s, full %v", role, full)
+	}
+	p.AddApplicant(chanter, of)
+	if got, _ := p.Accept([]string{"c"}, of); len(got) != 1 {
+		t.Fatal("the Chanter wasn't accepted")
+	}
+	if err := p.AddApplicant(Player{UserID: "s", ClassID: "sorcerer", RoleID: "dps"}, of); err != nil || !p.IsReserve("s") {
+		t.Errorf("a DPS past the limit: err %v reserves %v", err, p.Reserves)
+	}
+	if p.RoleCount("dps", of) != 1 || p.RoleCount("healer", of) != 1 {
+		t.Errorf("%d DPS, %d healers", p.RoleCount("dps", of), p.RoleCount("healer", of))
+	}
+}
+
+// A tank or healer whose role is at its limit plays DPS, if their class can
+// and DPS has room; otherwise they're a reserve.
+func TestFullRoleSwitches(t *testing.T) {
+	roles := testRoles{}
+	p := newPost(4)
+	p.LeaderClass, p.LeaderRole = "templar", "tank"
+	p.RoleLimits = map[string]int{"tank": 1, "healer": 1, "dps": 2}
+
+	// Tina the Templar tank plays DPS; the leader sees her so.
+	tina := Player{UserID: "t", ClassID: "templar", RoleID: "tank"}
+	if fitted, ok := p.Fit(tina, roles); !ok || fitted.RoleID != "dps" {
+		t.Fatalf("Tina fits as %s, %v", fitted.RoleID, ok)
+	}
+	if err := p.AddApplicant(tina, roles); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Applicants; len(got) != 1 || got[0].RoleID != "dps" {
+		t.Fatalf("applicants %+v", got)
+	}
+	// Gus the Gladiator can tank only here, so he is a reserve.
+	if err := p.AddApplicant(Player{UserID: "g", ClassID: "gladiator", RoleID: "tank"}, roles); err != nil || !p.IsReserve("g") {
+		t.Fatalf("Gus: err %v reserves %+v", err, p.Reserves)
+	}
+	// Cara the Chanter heals; Chad, another Chanter who would heal, plays
+	// DPS. (Beside a Cleric he would count as DPS anyway.)
+	p.AddApplicant(Player{UserID: "c", ClassID: "chanter", RoleID: "healer"}, roles)
+	if _, err := p.Accept([]string{"t", "c"}, roles); err != nil {
+		t.Fatal(err)
+	}
+	p.Reserves = append(p.Reserves, Player{UserID: "ch", ClassID: "chanter", RoleID: "healer"})
+	got, err := p.Accept([]string{"ch"}, roles)
+	if err != nil || len(got) != 1 || got[0].RoleID != "dps" {
+		t.Fatalf("Chad: %+v %v", got, err)
+	}
+	if p.RoleCount("dps", roles) != 2 || p.RoleCount("tank", roles) != 1 || p.RoleCount("healer", roles) != 1 {
+		t.Errorf("party %+v", p.Party())
+	}
+	// With DPS full too, a Templar tank stays a reserve.
+	if _, ok := p.Fit(Player{UserID: "x", ClassID: "templar", RoleID: "tank"}, roles); ok {
+		t.Error("a Templar fits past every limit")
+	}
+	// The reserve list keeps the role a player picked.
+	if !p.IsReserve("g") || p.Reserves[0].RoleID != "tank" {
+		t.Errorf("reserves %+v", p.Reserves)
 	}
 }

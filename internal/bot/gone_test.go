@@ -260,8 +260,9 @@ func TestClickOnACardLeftBehindRetiresIt(t *testing.T) {
 			if a := answer.Data.AllowedMentions; a == nil || len(a.Parse)+len(a.Roles)+len(a.Users) != 0 {
 				t.Errorf("the change can ping: %+v", a)
 			}
-			if n := strings.Count(got[0], `"disabled":true`); n != 2 || strings.Count(got[0], `"disabled":false`) != 1 {
-				t.Errorf("%d buttons off, want Join and Leave:\n%s", n, got[0])
+			// Join, the reserve's place and Leave.
+			if n := strings.Count(got[0], `"disabled":true`); n != 3 || strings.Count(got[0], `"disabled":false`) != 1 {
+				t.Errorf("%d buttons off, want Join, Reserve and Leave:\n%s", n, got[0])
 			}
 			if strings.Contains(got[0], customID(actManage, gone.ID)) {
 				t.Errorf("Manage is still on the card:\n%s", got[0])
@@ -361,7 +362,7 @@ func TestACardLeftBehindByALastingLossOfAccess(t *testing.T) {
 	b.onInteraction(nil, click(t, customID(actJoin, p.ID), discordgo.MessageFlagsIsComponentsV2, "cs", card))
 	got := answers(f)
 	if len(got) != 1 || !strings.Contains(got[0], fmt.Sprintf(`"type":%d`, discordgo.InteractionResponseUpdateMessage)) ||
-		strings.Count(got[0], `"disabled":true`) != 2 {
+		strings.Count(got[0], `"disabled":true`) != 3 {
 		t.Errorf("answers: %v", got)
 	}
 }
@@ -387,7 +388,7 @@ func TestClickElsewhereOnAGonePostOnlyAnswers(t *testing.T) {
 			container(colorOpen, text("note"), manageRow(id, i18n.Czech)),
 		}},
 		// The same Join as the card's, but no card.
-		"thread buttons": {actJoin, discordgo.MessageFlagsIsComponentsV2, threadButtons(id, i18n.Czech)},
+		"thread buttons": {actJoin, discordgo.MessageFlagsIsComponentsV2, threadButtons(id, false, i18n.Czech)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeDiscord{answer: func(string) (int, string) { return http.StatusNoContent, "" }}

@@ -422,7 +422,7 @@ func TestCopyFlow(t *testing.T) {
 	_, bob := notePost()
 	src, _ = b.store.UpdatePost(src.ID, func(p *lfg.Post) error {
 		p.Note = "old note"
-		return p.AddApplicant(bob)
+		return p.AddApplicant(bob, nil)
 	})
 
 	prague, _ := time.LoadLocation("Europe/Prague")

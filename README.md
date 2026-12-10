@@ -25,6 +25,9 @@ It uses Discord's new components:
      with their profile's character name and GS. The party is sorted by role: tanks, then DPS, then healers (the order of `roles` in `game.json`).
    - **Faction** (optional): *Any faction*, the default, or Elyos or Asmodian. With a faction, only its players
      can join, and the card shows it next to the difficulty; with *Any faction*, players of both can.
+   - **Role limits** (👥, optional): the most tanks, healers and DPS the party takes, the leader included, each up to the party's size or *No limit*.
+     The card shows how they stand, like `Roles: 🟦 Tank 1/2 · 🟩 Healer 2/2`. Each player counts as the role they show as,
+     so a Chanter healing beside a Cleric counts as DPS. Rallies have none.
    - **Gear score, time & note** (all optional). The game's GS requirement for the mode is shown as a hint.
      The start is typed like `21.09.2026 10:15`, `21.9. 10:15` or just `10:15` (the next 10:15), in the leader's time zone.
      On the post it becomes a Discord timestamp, so every player sees it in their own local time with a countdown.
@@ -61,10 +64,18 @@ It uses Discord's new components:
    The character name shows on the post and in Manage, so the leader knows whom to invite; accepted players see the leader's.
    - **Reserves.** Once the party is full, **Join as reserve** puts players on a reserve list. When a party member leaves or is removed,
      the first reserve with the same role takes the slot and is pinged; without one, the slot opens again and the leader can accept any reserve.
+   - While a dungeon party still has room, **🪑 As reserve** next to **Join** (on the card and in its thread) signs a player up as a reserve straight away,
+     as a backup: they move up the same way, or the leader accepts them sooner.
+   - A player whose role is at its **role limit** plays a role marked `"fallback": true` in `game.json` (DPS) instead, if their class can
+     and it is under its limit too: a Templar or Gladiator tank, or a Chanter healer, joins as DPS and hears so. Everyone else joins as a reserve,
+     even with the party open, invited or not, and hears why. The join form marks those roles (*Full — you'd join as DPS*, or *as a reserve*),
+     and `/lfg-find` says *Tank full · join as DPS*. A reserve keeps the role they picked.
 6. **Manage.** The leader clicks **Manage** on any copy of the post to accept or decline players and reserves, change the gear score, start time and note (✏️),
    adjust the missing count when someone joins outside the bot, **Close** the post, or **Delete** it from every server right away.
    A changed start moves the expiry with it, and the threads get a note of what changed.
    - **Looking for** changes the roles and classes the post asks for, without reposting. Players already on it stay; the threads get a note.
+   - **Role limits** (👥) changes the limits in the same way. Players past a lower limit stay. A player the leader accepts whose role is at its limit
+     switches to DPS as above, and the panel says so; one who can't isn't accepted: the panel names them, and a higher limit lets them in.
    - **Faction** changes whom the post is for, in the same way: *Any faction*, Elyos or Asmodian, and for a rally one of the two.
      Players already on it stay; the threads get a note. A rally that changes sides drops its game server, as each server holds one faction,
      and the panel says so; ✏️ takes the new one.
@@ -133,7 +144,7 @@ It uses Discord's new components:
    A closed or expired post is deleted from every server, with the thread under it, 24 hours after it ended.
    - **A lost post comes back from its card.** A card can outlive its post when the bot was kept out of its channel, or its database was replaced. The first click on it turns it grey for everyone,
      with **Reopen** in place of **Manage**. Its leader, or a moderator of the server the post came from, can then put the post back under its old ID, with what the card shows.
-     Players the card links are back right away. Those it only names are looked for by exactly that name on the server it shows them from; whoever can't be found has to join again, is named in the thread, and leaves their place open.
+     The card's role limits come back too. Players the card links are back right away. Those it only names are looked for by exactly that name on the server it shows them from; whoever can't be found has to join again, is named in the thread, and leaves their place open.
      A post that had ended goes up on the linked servers again. After a replaced database, the other servers' cards are still there, and follow it again once someone clicks them.
      Clicking a forgotten card of a post the bot still has also makes the card follow its post again.
    The bot can delete threads it started; if Discord ever refuses, it deletes its pings and archives the thread instead.

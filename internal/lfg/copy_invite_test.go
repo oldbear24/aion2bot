@@ -30,14 +30,14 @@ func TestInvite(t *testing.T) {
 
 	// An invited player goes straight into the party, below the gear score
 	// and as a class the post isn't looking for, and their invitation is used.
-	if err := p.AddApplicant(Player{UserID: "X", ClassID: "gladiator", RoleID: "tank", GS: 100}); err != nil {
+	if err := p.AddApplicant(Player{UserID: "X", ClassID: "gladiator", RoleID: "tank", GS: 100}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !p.InParty("X") || p.Missing != 1 || p.IsInvited("X") || p.Status != StatusOpen {
 		t.Errorf("after the invited player joined: %+v", p)
 	}
 	// Anyone else still waits for the leader, and needs the gear score.
-	if err := p.AddApplicant(Player{UserID: "Y", GS: 100}); !errors.Is(err, ErrGearScore) {
+	if err := p.AddApplicant(Player{UserID: "Y", GS: 100}, nil); !errors.Is(err, ErrGearScore) {
 		t.Errorf("an uninvited player below the gear score: %v", err)
 	}
 
@@ -45,11 +45,11 @@ func TestInvite(t *testing.T) {
 	// an invited player joins as a reserve.
 	p.Invite(Invite{UserID: "Y"})
 	p.Invite(Invite{UserID: "Z"})
-	p.AddApplicant(Player{UserID: "Y"})
+	p.AddApplicant(Player{UserID: "Y"}, nil)
 	if !p.InParty("Y") || p.Status != StatusFull || p.FilledAt.IsZero() {
 		t.Errorf("the last slot: %+v", p)
 	}
-	if err := p.AddApplicant(Player{UserID: "Z"}); err != nil || !p.IsReserve("Z") || p.IsInvited("Z") {
+	if err := p.AddApplicant(Player{UserID: "Z"}, nil); err != nil || !p.IsReserve("Z") || p.IsInvited("Z") {
 		t.Errorf("an invited player once the party is full: %v %+v", err, p)
 	}
 
@@ -65,13 +65,13 @@ func TestInvite(t *testing.T) {
 		crowded.Applicants = append(crowded.Applicants, Player{UserID: fmt.Sprint(n), GS: 3000})
 	}
 	crowded.Invite(Invite{UserID: "V"})
-	if err := crowded.AddApplicant(Player{UserID: "U", GS: 3000}); !errors.Is(err, ErrTooManyJoined) {
+	if err := crowded.AddApplicant(Player{UserID: "U", GS: 3000}, nil); !errors.Is(err, ErrTooManyJoined) {
 		t.Errorf("an uninvited player on a crowded post: %v", err)
 	}
 	if !crowded.TakesStraightIn("V") || crowded.TakesStraightIn("U") {
 		t.Error("TakesStraightIn")
 	}
-	if err := crowded.AddApplicant(Player{UserID: "V"}); err != nil || !crowded.InParty("V") {
+	if err := crowded.AddApplicant(Player{UserID: "V"}, nil); err != nil || !crowded.InParty("V") {
 		t.Errorf("an invited player on a crowded post: %v", err)
 	}
 
@@ -193,7 +193,7 @@ func TestInvitesAreStored(t *testing.T) {
 	if mine := s.PostsOf("nobody"); len(mine) != 0 {
 		t.Errorf("posts of someone else: %+v", mine)
 	}
-	if _, err := s.UpdatePost(p.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "X", Name: "Xena"}) }); err != nil {
+	if _, err := s.UpdatePost(p.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "X", Name: "Xena"}, nil) }); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Post(p.ID)

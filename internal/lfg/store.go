@@ -188,7 +188,7 @@ var postColumns = []string{
 	"id", "leader_id", "leader_name", "guild_id", "guild_name", "dungeon_id", "mode_id", "min_gs", "looking_for",
 	"missing", "start", "note", "status", "created_at", "expires_at", "closed_at", "revision", "pinged", "start_at",
 	"leader_char", "filled_at", "reminded", "leader_class", "leader_role", "leader_gs", "rally", "size",
-	"faction", "server", "hidden", "invites", "archived", "invited",
+	"faction", "server", "hidden", "invites", "archived", "invited", "role_limits",
 }
 
 var (
@@ -268,6 +268,7 @@ var migrations = []string{
 	`ALTER TABLE posts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE posts ADD COLUMN invited TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE alerts ADD COLUMN dm_refused INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE posts ADD COLUMN role_limits TEXT NOT NULL DEFAULT '{}'`,
 }
 
 var addColumn = regexp.MustCompile(`^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
@@ -1057,13 +1058,13 @@ type querier interface {
 
 func loadPost(q querier, id string) (*Post, error) {
 	var p Post
-	var lookingFor, pinged, hidden, invites, invited string
+	var lookingFor, pinged, hidden, invites, invited, roleLimits string
 	var created, expires, closed, startAt, filled int64
 	err := q.QueryRow(selectPost+" WHERE id = ?", id).Scan(
 		&p.ID, &p.LeaderID, &p.LeaderName, &p.GuildID, &p.GuildName, &p.DungeonID, &p.ModeID, &p.MinGS, &lookingFor,
 		&p.Missing, &p.Start, &p.Note, &p.Status, &created, &expires, &closed, &p.Revision, &pinged, &startAt,
 		&p.LeaderChar, &filled, &p.Reminded, &p.LeaderClass, &p.LeaderRole, &p.LeaderGS, &p.Rally, &p.Size,
-		&p.Faction, &p.Server, &hidden, &invites, &p.Archived, &invited)
+		&p.Faction, &p.Server, &hidden, &invites, &p.Archived, &invited, &roleLimits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1085,6 +1086,10 @@ func loadPost(q querier, id string) (*Post, error) {
 	if err := json.Unmarshal([]byte(invited), &p.Invited); err != nil {
 		return nil, fmt.Errorf("post %s invited: %w", id, err)
 	}
+	if err := json.Unmarshal([]byte(roleLimits), &p.RoleLimits); err != nil {
+		return nil, fmt.Errorf("post %s role_limits: %w", id, err)
+	}
+	p.RoleLimits = CleanLimits(p.RoleLimits)
 	p.CreatedAt, p.ExpiresAt, p.ClosedAt = fromMillis(created), fromMillis(expires), fromMillis(closed)
 	p.StartAt, p.FilledAt = fromMillis(startAt), fromMillis(filled)
 
@@ -1153,11 +1158,20 @@ func writePost(tx *sql.Tx, p *Post) error {
 	if err != nil {
 		return err
 	}
+	limits := CleanLimits(p.RoleLimits)
+	if limits == nil {
+		limits = map[string]int{}
+	}
+	roleLimits, err := json.Marshal(limits)
+	if err != nil {
+		return err
+	}
 	_, err = tx.Exec(upsertPost,
 		p.ID, p.LeaderID, p.LeaderName, p.GuildID, p.GuildName, p.DungeonID, p.ModeID, p.MinGS, string(lookingFor),
 		p.Missing, p.Start, p.Note, p.Status, millis(p.CreatedAt), millis(p.ExpiresAt), millis(p.ClosedAt), p.Revision,
 		string(pinged), millis(p.StartAt), p.LeaderChar, millis(p.FilledAt), p.Reminded, p.LeaderClass, p.LeaderRole,
-		p.LeaderGS, p.Rally, p.Size, p.Faction, p.Server, string(hidden), string(invites), p.Archived, string(invited))
+		p.LeaderGS, p.Rally, p.Size, p.Faction, p.Server, string(hidden), string(invites), p.Archived, string(invited),
+		string(roleLimits))
 	if err != nil {
 		return err
 	}

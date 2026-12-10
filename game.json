@@ -93,7 +93,7 @@
   ],
   "roles": [
     { "id": "tank", "name": "Tank", "emoji": "🟦" },
-    { "id": "dps", "name": "DPS", "emoji": "🟥" },
+    { "id": "dps", "name": "DPS", "emoji": "🟥", "fallback": true },
     { "id": "healer", "name": "Healer", "emoji": "🟩" }
   ],
   "classes": [

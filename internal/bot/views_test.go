@@ -160,6 +160,7 @@ func checkSelects(t *testing.T, comps ...discordgo.MessageComponent) {
 func TestPostCardFitsDiscordLimits(t *testing.T) {
 	b := iconBot(t)
 	p := busyPost(b)
+	p.RoleLimits = map[string]int{"tank": 9, "healer": 9, "dps": 9}
 	for _, l := range i18n.Langs {
 		for _, status := range []lfg.Status{lfg.StatusOpen, lfg.StatusFull, lfg.StatusClosed, lfg.StatusExpired} {
 			p.Status = status
@@ -175,6 +176,7 @@ func TestManagePanelFitsDiscordLimits(t *testing.T) {
 	b := iconBot(t)
 	for _, l := range i18n.Langs {
 		p := busyPost(b)
+		p.RoleLimits = map[string]int{"tank": 9, "healer": 9, "dps": 9}
 		panel := b.managePanel(p, l)
 		count, textLen := measure(t, panel)
 		if count > maxComponents || textLen > maxTextLength {
@@ -227,7 +229,8 @@ func TestModalsFitDiscordLimits(t *testing.T) {
 	r.Faction, r.Server = "elyos", strings.Repeat("S", maxChar)
 	for _, lang := range i18n.Langs {
 		for _, m := range []modal{b.detailsModal(d, lang), b.detailsModal(abyss, lang), b.editModal(r, time.UTC, lang),
-			b.joinModal(busyPost(b), prof, false, lang), b.joinModal(busyPost(b), prof, true, lang), b.joinModal(r, prof, false, lang), b.profileForm(prof, lang)} {
+			b.rolesModal("x", 10, map[string]int{"dps": 30}, lang), b.joinModal(busyPost(b), prof, false, true, lang),
+			b.joinModal(busyPost(b), prof, false, false, lang), b.joinModal(busyPost(b), prof, true, false, lang), b.joinModal(r, prof, false, false, lang), b.profileForm(prof, lang)} {
 			if len(m.Components) > 5 || len([]rune(m.Title)) > 45 || len(m.CustomID) > 100 {
 				t.Fatalf("%s modal %q has %d components", lang, m.Title, len(m.Components))
 			}
@@ -271,7 +274,7 @@ func TestOtherPanelsFitDiscordLimits(t *testing.T) {
 func TestJoinFormStartsFromProfile(t *testing.T) {
 	b := testBot(t)
 	p := busyPost(b)
-	m := b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank", GS: 3150}, false, i18n.English)
+	m := b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank", GS: 3150}, false, false, i18n.English)
 	sel := m.Components[0].(discordgo.Label).Component.(modalSelect)
 	var picked []string
 	for _, o := range sel.Options {
@@ -288,7 +291,7 @@ func TestJoinFormStartsFromProfile(t *testing.T) {
 
 	// A saved combination the post doesn't ask for isn't forced on the player.
 	p.LookingFor = []string{"healer"}
-	sel = b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank"}, false, i18n.English).Components[0].(discordgo.Label).Component.(modalSelect)
+	sel = b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank"}, false, false, i18n.English).Components[0].(discordgo.Label).Component.(modalSelect)
 	for _, o := range sel.Options {
 		if o.Default {
 			t.Errorf("%s pre-selected on a healer-only post", o.Value)
