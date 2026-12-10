@@ -20,7 +20,7 @@ func rally(size, players int) lfg.Post {
 		ModeID: "lower-reshanta", LookingFor: []string{config.AnyID}, Rally: true, Size: size, Status: lfg.StatusOpen,
 		CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
 	for n := range players {
-		p.AddApplicant(lfg.Player{UserID: fmt.Sprint(100 + n), Name: fmt.Sprint("P", n), ClassID: "ranger", RoleID: "dps", GuildID: "g1"})
+		p.AddApplicant(lfg.Player{UserID: fmt.Sprint(100 + n), Name: fmt.Sprint("P", n), ClassID: "ranger", RoleID: "dps", GuildID: "g1"}, nil)
 	}
 	return p
 }

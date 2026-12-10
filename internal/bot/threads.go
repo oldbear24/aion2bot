@@ -45,21 +45,21 @@ func (b *Bot) thread(p lfg.Post, ref lfg.MessageRef) (threadID string, started b
 		return "", false, err
 	}
 	b.store.SetThread(p.ID, ref.MessageID)
-	b.sendThreadButtons(p.ID, ref.GuildID, threadID)
+	b.sendThreadButtons(p, ref.GuildID, threadID)
 	return threadID, true, nil
 }
 
 // sendThreadButtons posts a post's buttons in a thread the bot just started
 // under one of its copies (see threadButtons).
-func (b *Bot) sendThreadButtons(postID, guildID, threadID string) {
-	id, err := b.send(threadID, threadButtons(postID, b.guildLang(guildID)), noMentions)
+func (b *Bot) sendThreadButtons(p lfg.Post, guildID, threadID string) {
+	id, err := b.send(threadID, threadButtons(p.ID, p.Rally, b.guildLang(guildID)), noMentions)
 	if err != nil {
 		if restCode(err) != discordgo.ErrCodeMissingPermissions {
-			log.Printf("send the buttons of post %s to thread %s: %v", postID, threadID, err)
+			log.Printf("send the buttons of post %s to thread %s: %v", p.ID, threadID, err)
 		}
 		return
 	}
-	b.store.AddReply(postID, lfg.MessageRef{GuildID: guildID, ChannelID: threadID, MessageID: id})
+	b.store.AddReply(p.ID, lfg.MessageRef{GuildID: guildID, ChannelID: threadID, MessageID: id})
 }
 
 // announce posts a note in the thread under every copy of a post, made

@@ -52,7 +52,7 @@ func (b *Bot) onFindJoin(i *discordgo.Interaction, values []string) error {
 	if !ok {
 		return b.reply(i, notice(colorClosed, errorText(lfg.ErrNotFound, lang(i))))
 	}
-	return b.onJoin(i, p, userID)
+	return b.onJoin(i, p, userID, false)
 }
 
 // canJoin reports whether a player could join a post: it still takes
@@ -138,6 +138,16 @@ func (b *Bot) findPanel(found []lfg.Post, guildID string, prof lfg.Profile, l i1
 		}
 		if p.Status == lfg.StatusFull {
 			desc = l.T("find.option_reserve")
+		} else if prof.ClassID != "" {
+			// Menu options show no custom emojis, so roles go by name.
+			pl := lfg.Player{UserID: prof.UserID, ClassID: prof.ClassID, RoleID: prof.RoleID}
+			role, full := p.RoleFull(pl, b.roles())
+			switch fitted, fits := p.Fit(pl, b.roles()); {
+			case !fits:
+				desc = l.T("find.option_role_full", b.plainRoleName(role))
+			case full:
+				desc = l.T("find.option_role_switch", b.plainRoleName(role), b.plainRoleName(fitted.RoleID))
+			}
 		}
 		if m, ok := dungeon.Mode(p.ModeID); ok {
 			desc = m.Name + " · " + desc

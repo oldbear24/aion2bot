@@ -165,7 +165,7 @@ func TestMinePanel(t *testing.T) {
 	lead.Messages = []lfg.MessageRef{{GuildID: "g1", ChannelID: "c1", MessageID: "m1"}}
 	joined := rally(10, 0)
 	joined.ID, joined.LeaderID, joined.LeaderName = "r1", "X", "Xena"
-	joined.AddApplicant(lfg.Player{UserID: "L", Name: "Lea", ClassID: "cleric", RoleID: "healer"})
+	joined.AddApplicant(lfg.Player{UserID: "L", Name: "Lea", ClassID: "cleric", RoleID: "healer"}, nil)
 	ended := lead
 	ended.ID = "e1"
 	ended.Close(lfg.StatusClosed, time.Now())

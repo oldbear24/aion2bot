@@ -53,6 +53,10 @@ type Role struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Emoji string `json:"emoji,omitempty"`
+	// Fallback marks a role players switch to when the one they picked is
+	// at a party's limit and their class fills this one too, like a
+	// Templar's DPS when the party has all the tanks it takes.
+	Fallback bool `json:"fallback,omitempty"`
 }
 
 type Class struct {

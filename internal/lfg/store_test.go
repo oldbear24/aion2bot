@@ -126,14 +126,14 @@ func TestStorePostsRoundTrip(t *testing.T) {
 	p, err = s.UpdatePost(p.ID, func(p *Post) error {
 		p.LeaderChar, p.LeaderClass, p.LeaderRole, p.LeaderGS = "Lea", "templar", "tank", 3100
 		for _, id := range []string{"a", "b", "c"} {
-			if err := p.AddApplicant(Player{UserID: id, ClassID: "cleric", RoleID: "healer", GS: 3000, GuildID: "g1", Char: "Char" + id}); err != nil {
+			if err := p.AddApplicant(Player{UserID: id, ClassID: "cleric", RoleID: "healer", GS: 3000, GuildID: "g1", Char: "Char" + id}, nil); err != nil {
 				return err
 			}
 		}
-		_, err := p.Accept([]string{"b"})
+		_, err := p.Accept([]string{"b"}, nil)
 		p.MarkPinged("b")
 		p.AdjustMissing(-2, 9)
-		return errors.Join(err, p.AddApplicant(Player{UserID: "d", ClassID: "ranger", RoleID: "dps"}))
+		return errors.Join(err, p.AddApplicant(Player{UserID: "d", ClassID: "ranger", RoleID: "dps"}, nil))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -408,14 +408,14 @@ func TestRunsKeepEndedPosts(t *testing.T) {
 	}
 	filled := create("g1", "krao")
 	s.UpdatePost(filled.ID, func(p *Post) error {
-		p.AddApplicant(Player{UserID: "a"})
-		p.Accept([]string{"a"})
+		p.AddApplicant(Player{UserID: "a"}, nil)
+		p.Accept([]string{"a"}, nil)
 		return p.Close(StatusClosed, now)
 	})
 	expired := create("g2", "fire")
 	open := create("g1", "fire")
 	create("elsewhere", "krao")
-	s.UpdatePost(open.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "b"}) })
+	s.UpdatePost(open.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "b"}, nil) })
 	s.ExpireDue(now.Add(30 * time.Minute)) // nothing yet
 	s.UpdatePost(expired.ID, func(p *Post) error { p.ExpiresAt = now.Add(-time.Second); return nil })
 	s.ExpireDue(now)
@@ -711,7 +711,7 @@ func TestRalliesRoundTrip(t *testing.T) {
 		return p
 	}
 	capped, unlimited := create(5), create(0)
-	p, err := s.UpdatePost(capped.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "a"}) })
+	p, err := s.UpdatePost(capped.ID, func(p *Post) error { return p.AddApplicant(Player{UserID: "a"}, nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -745,9 +745,9 @@ func TestHandOverPostAndPostsOf(t *testing.T) {
 		if len(players) > 0 {
 			p, err = s.UpdatePost(p.ID, func(p *Post) error {
 				for _, id := range players {
-					p.AddApplicant(Player{UserID: id, GuildID: "g2"})
+					p.AddApplicant(Player{UserID: id, GuildID: "g2"}, nil)
 				}
-				_, err := p.Accept(players)
+				_, err := p.Accept(players, nil)
 				return err
 			})
 			if err != nil {
@@ -957,5 +957,28 @@ func TestInvitedPlayersAreRemembered(t *testing.T) {
 	}
 	if c := got.Copy(CopyEveryone, time.Now().Add(time.Hour), "", time.Hour, time.Now(), nil); len(c.Invited) != 0 {
 		t.Errorf("a copy remembers the invitations of the post it was made from: %v", c.Invited)
+	}
+}
+
+func TestRoleLimitsRoundTrip(t *testing.T) {
+	s, _ := openTestStore(t)
+	p := newPost(3)
+	p.RoleLimits = map[string]int{"tank": 1, "healer": 2, "dps": 0}
+	p, err := s.CreatePost(p, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Post(p.ID)
+	if len(got.RoleLimits) != 2 || got.RoleLimits["tank"] != 1 || got.RoleLimits["healer"] != 2 {
+		t.Errorf("stored limits %v", got.RoleLimits)
+	}
+	got, _ = s.UpdatePost(p.ID, func(p *Post) error { return p.SetRoleLimits(nil) })
+	if got, _ = s.Post(got.ID); got.RoleLimits != nil {
+		t.Errorf("limits after clearing them: %v", got.RoleLimits)
+	}
+	// A post without limits reads back without any.
+	plain, _ := s.CreatePost(newPost(1), 2)
+	if plain, _ = s.Post(plain.ID); plain.RoleLimits != nil {
+		t.Errorf("a post without limits reads back %v", plain.RoleLimits)
 	}
 }

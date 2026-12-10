@@ -41,8 +41,12 @@ type draft struct {
 	// run starts open to any faction.
 	Faction string
 	Server  string
-	MinGS   int
-	Note    string
+	// RoleLimits caps how many players of each role a dungeon party takes,
+	// the leader included. A form replaces it whole, so copies of a draft
+	// never share a changed map.
+	RoleLimits map[string]int
+	MinGS      int
+	Note       string
 	// StartAt is when the run starts, zero for "as soon as the party is
 	// full". StartInput is what the leader typed, to show it again.
 	StartAt    time.Time
@@ -224,6 +228,12 @@ func (b *Bot) onDraft(i *discordgo.Interaction, field string, values []string, a
 		}
 	case fieldDetails:
 		return b.showModal(i, b.detailsModal(d, l))
+	case fieldRoles:
+		if d.Abyss {
+			break
+		}
+		dungeon, _ := b.draftDungeon(d)
+		return b.showModal(i, b.rolesModal(draftID(fieldRoles, false), dungeon.PartySizeFor(d.ModeID), d.RoleLimits, l))
 	case fieldPost:
 		return b.postDraft(i, userID, name, d)
 	case fieldCancel:
@@ -271,6 +281,21 @@ func (b *Bot) onDraftDetails(i *discordgo.Interaction, abyss bool) error {
 	return b.update(i, b.draftPanel(d, l))
 }
 
+// onDraftRoles handles the role limits form of the /lfg panel, which it
+// updates in place.
+func (b *Bot) onDraftRoles(i *discordgo.Interaction) error {
+	userID, _ := interactionUser(i)
+	l := lang(i)
+	d, ok := b.getDraft(userID, false)
+	if !ok {
+		return b.update(i, notice(colorClosed, l.T("draft.expired", b.cmd(draftCommand(false)))))
+	}
+	d.Problem = ""
+	d.RoleLimits = b.roleLimits(modalValues(i.ModalSubmitData().Components))
+	b.putDraft(userID, d)
+	return b.update(i, b.draftPanel(d, l))
+}
+
 func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) error {
 	l := lang(i)
 	now := time.Now()
@@ -300,9 +325,9 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 	}
 	// A rally counts its players against its size instead, and only a
 	// rally is held on one game server.
-	missing, server := d.Missing, d.Server
+	missing, server, limits := d.Missing, d.Server, d.RoleLimits
 	if d.Abyss {
-		missing = 0
+		missing, limits = 0, nil
 	} else {
 		server = ""
 	}
@@ -325,6 +350,7 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 		Size:        d.Size,
 		Faction:     b.knownFaction(d.Faction),
 		Server:      server,
+		RoleLimits:  lfg.CleanLimits(limits),
 		StartAt:     d.StartAt,
 		Note:        d.Note,
 		Status:      lfg.StatusOpen,

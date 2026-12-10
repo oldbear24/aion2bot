@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -145,6 +146,9 @@ func (b *Bot) changesNote(before, after lfg.Post, guildID string, l i18n.Lang) d
 	if before.Server != after.Server {
 		lines = append(lines, serverSummary(after.Server, l))
 	}
+	if !maps.Equal(before.RoleLimits, after.RoleLimits) {
+		lines = append(lines, l.T("draft.roles", b.limitsList(after.RoleLimits, l)))
+	}
 	leader := who(after.LeaderID, after.LeaderName, b.mentionable(after.LeaderID, after.GuildID, guildID))
 	return container(statusColor(after.Status),
 		text(l.T("thread.edited_title")+"\n"+l.T("thread.edited", leader)),
@@ -206,21 +210,22 @@ func (b *Bot) handOverNote(before, after lfg.Post, stayed bool, byGuild, guildID
 }
 
 // threadButtons are the card's Join, Leave and Manage, posted first in the
-// thread under a post. Discord shows the card again at the top of the
-// thread, but its buttons can't be pressed there.
+// thread under a post, with the button for a reserve's place on a dungeon
+// run. Discord shows the card again at the top of the thread, but its
+// buttons can't be pressed there.
 //
 // They never change: the handlers go by the post as it is, and once the post
 // ends its threads are archived, so nothing in them can be pressed until it
 // is reopened. They sit outside a box, unlike the card's, so a click on them
 // after the post is gone isn't taken for one on a card left behind (see
 // findCard).
-func threadButtons(postID string, l i18n.Lang) []discordgo.MessageComponent {
-	return []discordgo.MessageComponent{
-		text(l.T("thread.buttons")),
-		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-			joinButton(postID, l), leaveButton(postID, l), manageButton(postID, true, l),
-		}},
+func threadButtons(postID string, rally bool, l i18n.Lang) []discordgo.MessageComponent {
+	buttons := []discordgo.MessageComponent{joinButton(postID, l)}
+	if !rally {
+		buttons = append(buttons, reserveButton(postID, l))
 	}
+	buttons = append(buttons, leaveButton(postID, l), manageButton(postID, true, l))
+	return []discordgo.MessageComponent{text(l.T("thread.buttons")), discordgo.ActionsRow{Components: buttons}}
 }
 
 // manageButton opens the leader's panel. It is grey where everyone sees

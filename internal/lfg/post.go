@@ -4,6 +4,7 @@ package lfg
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -40,6 +41,7 @@ var (
 	ErrNothingWanted  = errors.New("post must look for someone")
 	ErrInvitedAlready = errors.New("user is invited already")
 	ErrTooManyInvites = errors.New("too many open invitations")
+	ErrRally          = errors.New("a rally takes no role limits")
 )
 
 // GuildConfig is where a server wants LFG posts delivered.
@@ -198,6 +200,25 @@ type Post struct {
 	// those whose invitation was withdrawn or used: they aren't sent
 	// another one.
 	Invited []string `json:"invited,omitempty"`
+	// RoleLimits caps how many players of a role a dungeon party takes, the
+	// leader included, by role ID; a role without one has no limit. A
+	// player whose role is at its limit joins as a reserve. Rallies have
+	// none.
+	RoleLimits map[string]int `json:"role_limits,omitempty"`
+}
+
+// Roles is what a post needs to know about the classes for its role limits.
+// The bot's knows them from game.json; nil counts the role each player
+// picked, and switches nobody to another.
+type Roles interface {
+	// RoleOf is the role a player counts as in a post's party: a class
+	// that only stands in for a role, like a Chanter healing beside a
+	// Cleric, counts as its main one.
+	RoleOf(p *Post, pl Player) string
+	// Instead lists the roles a player could switch to, best first, when
+	// the one they picked is at its limit, like a Templar's DPS for its
+	// tanking.
+	Instead(p *Post, pl Player) []string
 }
 
 func (p *Post) Active() bool { return p.Status == StatusOpen || p.Status == StatusFull }
@@ -213,6 +234,7 @@ func (p *Post) Clone() Post {
 	c.Hidden = slices.Clone(p.Hidden)
 	c.Invites = slices.Clone(p.Invites)
 	c.Invited = slices.Clone(p.Invited)
+	c.RoleLimits = maps.Clone(p.RoleLimits)
 	return c
 }
 
@@ -330,10 +352,21 @@ func (p *Post) InGuild(guildID string) bool {
 }
 
 // AddApplicant puts a player on the post: on the list for the leader while
-// the party has room, or among the reserves once it is full. A player the
+// the party has room for them, or among the reserves once it is full or no
+// role they could play is under its limit. A player whose role is at its
+// limit switches to one that isn't, if they can (see Fit). A player the
 // leader invited goes straight into the party while it has room, whatever
 // their gear score, and their invitation is used up.
-func (p *Post) AddApplicant(pl Player) error {
+func (p *Post) AddApplicant(pl Player, roles Roles) error { return p.join(pl, false, roles) }
+
+// AddReserve puts a player among the reserves of a dungeon party, even one
+// with room: they move up when a player with their role leaves, or the
+// leader accepts them. A rally, which takes players straight in, takes
+// them as AddApplicant does.
+func (p *Post) AddReserve(pl Player, roles Roles) error { return p.join(pl, true, roles) }
+
+func (p *Post) join(pl Player, reserve bool, roles Roles) error {
+	reserve = reserve && !p.Rally
 	invited := p.IsInvited(pl.UserID)
 	switch {
 	case !p.Active():
@@ -342,24 +375,29 @@ func (p *Post) AddApplicant(pl Player) error {
 		return ErrIsLeader
 	case p.Has(pl.UserID):
 		return ErrAlreadyJoined
-	case p.Crowded() && !p.TakesStraightIn(pl.UserID):
+	case p.Crowded() && (reserve || !p.TakesStraightIn(pl.UserID)):
 		return ErrTooManyJoined
 	case pl.GS < p.MinGS && !invited:
 		return ErrGearScore
 	}
+	// Before the invitation is used up: it lets a player switch to any
+	// role their class fills.
+	fitted, fits := p.Fit(pl, roles)
 	p.Uninvite(pl.UserID)
 	switch {
-	case p.Status == StatusFull:
+	case reserve || p.Status == StatusFull:
 		p.Reserves = append(p.Reserves, pl)
 	case p.Rally:
 		p.Accepted = append(p.Accepted, pl)
 		p.refreshStatus()
+	case !fits:
+		p.Reserves = append(p.Reserves, pl)
 	case invited:
-		p.Accepted = append(p.Accepted, pl)
+		p.Accepted = append(p.Accepted, fitted)
 		p.Missing--
 		p.refreshStatus()
 	default:
-		p.Applicants = append(p.Applicants, pl)
+		p.Applicants = append(p.Applicants, fitted)
 	}
 	return nil
 }
@@ -424,8 +462,10 @@ func (p *Post) Uninvite(userID string) bool {
 }
 
 // Accept moves applicants or reserves into the party until no slots are
-// left and returns the players that were actually accepted.
-func (p *Post) Accept(userIDs []string) ([]Player, error) {
+// left and returns the players that were actually accepted, as the role
+// they play there: a player whose role is at its limit switches to one
+// that isn't, if they can (see Fit), or else stays where they are.
+func (p *Post) Accept(userIDs []string, roles Roles) ([]Player, error) {
 	if !p.Active() {
 		return nil, ErrNotOpen
 	}
@@ -434,10 +474,14 @@ func (p *Post) Accept(userIDs []string) ([]Player, error) {
 		if p.Missing == 0 {
 			break
 		}
-		pl, ok := p.takeWaiting(id)
+		pl, ok := p.WaitingPlayer(id)
 		if !ok {
 			continue
 		}
+		if pl, ok = p.Fit(pl, roles); !ok {
+			continue
+		}
+		p.takeWaiting(id)
 		p.Accepted = append(p.Accepted, pl)
 		p.Missing--
 		accepted = append(accepted, pl)
@@ -479,6 +523,67 @@ func (p *Post) Remove(userID string) (Removal, bool) {
 	}
 	p.refreshStatus()
 	return r, true
+}
+
+// WaitingPlayer finds a player among the applicants or the reserves.
+func (p *Post) WaitingPlayer(userID string) (Player, bool) {
+	waiting := p.Waiting()
+	if i := indexOf(waiting, userID); i >= 0 {
+		return waiting[i], true
+	}
+	return Player{}, false
+}
+
+// RoleCount is how many players in the party count as role.
+func (p *Post) RoleCount(role string, roles Roles) int {
+	n := 0
+	for _, pl := range p.Party() {
+		if roleIn(p, pl, roles) == role {
+			n++
+		}
+	}
+	return n
+}
+
+// RoleFull reports whether the party has no room for a player who isn't
+// in it yet as what they bring: with them in it, more players would count
+// as their role than its limit. It also returns that role. A rally has no
+// limits.
+func (p *Post) RoleFull(pl Player, roles Roles) (role string, full bool) {
+	if p.Rally || len(p.RoleLimits) == 0 {
+		return pl.RoleID, false
+	}
+	with := *p
+	with.Accepted = append(slices.Clone(p.Accepted), pl)
+	role = roleIn(&with, pl, roles)
+	limit, ok := p.RoleLimits[role]
+	return role, ok && with.RoleCount(role, roles) > limit
+}
+
+// Fit is a player who isn't in the party yet as they would get into it: as
+// the role they picked while it is under its limit, or else as the first
+// role they could switch to that is. It reports false when none is.
+func (p *Post) Fit(pl Player, roles Roles) (Player, bool) {
+	if _, full := p.RoleFull(pl, roles); !full {
+		return pl, true
+	}
+	if roles != nil {
+		for _, role := range roles.Instead(p, pl) {
+			other := pl
+			other.RoleID = role
+			if _, full := p.RoleFull(other, roles); !full {
+				return other, true
+			}
+		}
+	}
+	return pl, false
+}
+
+func roleIn(p *Post, pl Player, roles Roles) string {
+	if roles == nil {
+		return pl.RoleID
+	}
+	return roles.RoleOf(p, pl)
 }
 
 // takeWaiting removes a player from the applicants or the reserves.
@@ -533,6 +638,31 @@ func (p *Post) SetLookingFor(ids []string) error {
 	}
 	p.LookingFor = slices.Clone(ids)
 	return nil
+}
+
+// SetRoleLimits changes how many players of each role a dungeon party
+// takes, the leader included; a limit below one is none. Players already
+// in it stay, even past a lower limit, and the leader can accept the
+// players waiting once a higher one makes room.
+func (p *Post) SetRoleLimits(limits map[string]int) error {
+	switch {
+	case !p.Active():
+		return ErrNotOpen
+	case p.Rally:
+		return ErrRally
+	}
+	p.RoleLimits = CleanLimits(limits)
+	return nil
+}
+
+// CleanLimits drops the role limits below one, and is nil without any.
+func CleanLimits(limits map[string]int) map[string]int {
+	out := maps.Clone(limits)
+	maps.DeleteFunc(out, func(_ string, n int) bool { return n < 1 })
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // SetFaction changes the faction an active post is for; empty opens it to

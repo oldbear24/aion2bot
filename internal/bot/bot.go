@@ -239,10 +239,14 @@ func (b *Bot) onInteraction(_ *discordgo.Session, ic *discordgo.InteractionCreat
 		id := i.ModalSubmitData().CustomID
 		if id == draftID(fieldDetails, false) || id == draftID(fieldDetails, true) {
 			err = b.onDraftDetails(i, id == draftID(fieldDetails, true))
+		} else if id == draftID(fieldRoles, false) {
+			err = b.onDraftRoles(i)
 		} else if id == idProfileModal {
 			err = b.onProfileSubmit(i)
-		} else if action, postID, ok := parseCustomID(id); ok && action == actJoinForm {
-			err = b.onJoinSubmit(i, postID)
+		} else if action, postID, ok := parseCustomID(id); ok && (action == actJoinForm || action == actReserveForm) {
+			err = b.onJoinSubmit(i, postID, action == actReserveForm)
+		} else if ok && action == actRolesForm {
+			err = b.onRolesSubmit(i, postID)
 		} else if ok && action == actEditForm {
 			err = b.onEditSubmit(i, postID)
 		} else if ok && action == actCopyForm {
