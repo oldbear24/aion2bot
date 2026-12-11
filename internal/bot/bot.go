@@ -72,7 +72,8 @@ type Bot struct {
 	deleteLater, archiveLater backoff
 
 	stop chan struct{}
-	// loops counts the maintenance loops, which end once stop is closed.
+	// loops counts the maintenance loops, and the renaming of old threads
+	// at the start, which end once stop is closed.
 	loops sync.WaitGroup
 }
 
@@ -148,7 +149,8 @@ func (b *Bot) Start() error {
 	for _, p := range b.store.ShownPosts() {
 		b.scheduleSync(p.ID)
 	}
-	b.loops.Add(2)
+	b.loops.Add(3)
+	go b.renameOldThreads()
 	go b.every(maintenanceEvery, b.keepTime)
 	go b.every(maintenanceEvery, b.cleanUp)
 	go b.watchGateway()

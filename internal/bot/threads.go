@@ -141,8 +141,8 @@ const (
 	renameWaitMax = 15 * time.Minute
 )
 
-// scheduleRename names the threads under a post after its dungeon, mode and
-// leader again, reopening archived ones. It runs on its own, as a rename
+// scheduleRename names the threads under a post after its start, dungeon,
+// mode and leader again, reopening archived ones. It runs on its own, as a rename
 // may have to wait for minutes. Renames of the same post never overlap: one
 // asked for while another waits takes its place, so the threads end up with
 // the name the post has by then, and a leader who keeps changing the post
@@ -198,6 +198,39 @@ func (b *Bot) runRename(postID string, st *syncState) {
 		b.renameMu.Unlock()
 		if only = limited; again {
 			only = nil
+		}
+	}
+}
+
+// renameOldThreads names the threads under the open posts as this version
+// does, where they are named otherwise, so they follow a change in how
+// threads are named on the first start after it. A thread named right is
+// left alone, as renaming it would also take it out of the archive.
+func (b *Bot) renameOldThreads() {
+	defer b.loops.Done()
+	defer guard("renaming old threads")
+	for _, p := range b.store.ActivePosts() {
+		name := b.threadName(p)
+		for _, ref := range p.Messages {
+			select {
+			case <-b.stop:
+				return
+			default:
+			}
+			if !ref.Thread {
+				continue
+			}
+			ch, err := b.s.Channel(ref.MessageID)
+			if err != nil {
+				if !isGone(err) {
+					log.Printf("read the name of thread %s of post %s: %v", ref.MessageID, p.ID, err)
+				}
+				continue
+			}
+			if ch.Name != name {
+				b.scheduleRename(p.ID)
+				break
+			}
 		}
 	}
 }
