@@ -1402,11 +1402,19 @@ func unescape(s string) string { return markdownEscapes.Replace(s) }
 
 func quote(s string) string { return "> " + strings.ReplaceAll(s, "\n", "\n> ") }
 
-// threadName names the thread under a post, e.g. "Krao Cave · Conquest ·
-// Leader". Thread names are plain text of up to 100 characters.
+// threadName names the thread under a post, e.g. "17.12. 20:00 CET · Krao
+// Cave · Conquest · Leader": the start comes first, so the threads read as
+// a schedule. Thread names are plain text of up to 100 characters, which
+// can't show a time in each reader's own zone the way the card does; the
+// start is in the leader's zone, named for readers in another.
 func (b *Bot) threadName(p lfg.Post) string {
+	var parts []string
+	if !p.StartAt.IsZero() {
+		zone := b.leaderZone(p)
+		parts = append(parts, p.StartAt.In(zone).Format("02.01. 15:04")+" "+zoneName(zone, p.StartAt))
+	}
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
-	parts := []string{dungeon.Name}
+	parts = append(parts, dungeon.Name)
 	if m, ok := dungeon.Mode(p.ModeID); ok {
 		parts = append(parts, m.Name)
 	}

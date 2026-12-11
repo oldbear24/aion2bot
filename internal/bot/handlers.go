@@ -717,6 +717,10 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 	}
 	b.scheduleSync(p.ID)
 	err = b.update(i, b.managePanel(p, l))
+	// The thread names start with the start.
+	if !before.StartAt.Equal(p.StartAt) {
+		b.scheduleRename(p.ID)
+	}
 	b.announceChanges(before, p)
 	return err
 }

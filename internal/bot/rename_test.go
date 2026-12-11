@@ -54,13 +54,16 @@ func TestARenameToldToWaitTakesTheNameThePostHasByThen(t *testing.T) {
 	b.stop = make(chan struct{})
 	p := withThreads(t, b)
 
+	lea := b.threadName(p)
 	b.scheduleRename(p.ID)
 	for !f.made("PATCH /channels/m2") {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if _, err := b.store.UpdatePost(p.ID, func(p *lfg.Post) error { p.LeaderName = "Tom"; return nil }); err != nil {
+	after, err := b.store.UpdatePost(p.ID, func(p *lfg.Post) error { p.LeaderName = "Tom"; return nil })
+	if err != nil {
 		t.Fatal(err)
 	}
+	tom := b.threadName(after)
 	b.scheduleRename(p.ID)
 	b.scheduleRename(p.ID)
 
@@ -72,10 +75,10 @@ func TestARenameToldToWaitTakesTheNameThePostHasByThen(t *testing.T) {
 	slices.Sort(first)
 	slices.Sort(second)
 	// The thread told to wait took no name the first time.
-	if want := []string{"m1: Krao Cave · Conquest · Lea", "m2: Krao Cave · Conquest · Lea"}; !slices.Equal(first, want) {
+	if want := []string{"m1: " + lea, "m2: " + lea}; !slices.Equal(first, want) {
 		t.Errorf("the first renames: %v, want %v", first, want)
 	}
-	if want := []string{"m1: Krao Cave · Conquest · Tom", "m2: Krao Cave · Conquest · Tom"}; !slices.Equal(second, want) {
+	if want := []string{"m1: " + tom, "m2: " + tom}; !slices.Equal(second, want) {
 		t.Errorf("the renames after the wait: %v, want %v", second, want)
 	}
 }
@@ -98,8 +101,60 @@ func TestOnlyTheThreadToldToWaitIsRenamedAgain(t *testing.T) {
 	b.scheduleRename(p.ID)
 	got := renamed(t, b, f, p.ID)
 	slices.Sort(got)
-	want := []string{"m1: Krao Cave · Conquest · Lea", "m1: Krao Cave · Conquest · Lea", "m2: Krao Cave · Conquest · Lea"}
+	name := b.threadName(p)
+	want := []string{"m1: " + name, "m1: " + name, "m2: " + name}
 	if !slices.Equal(got, want) {
 		t.Errorf("renames: %v, want %v", got, want)
+	}
+}
+
+// On its first start after the thread names change, the bot renames the
+// threads under the open posts that still have the old name, and leaves
+// alone those named right and those under ended posts.
+func TestOldThreadNamesAreUpdatedAtTheStart(t *testing.T) {
+	var right string
+	f := &fakeDiscord{answer: func(call string) (int, string) {
+		switch call {
+		case "GET /channels/m1":
+			return http.StatusOK, `{"id":"m1","name":"Krao Cave · Conquest · Lea"}`
+		case "GET /channels/m2", "GET /channels/n1":
+			return http.StatusOK, `{"id":"x","name":"` + right + `"}`
+		}
+		return http.StatusOK, "{}"
+	}}
+	b := goneBot(t, f)
+	b.stop = make(chan struct{})
+	old := withThreads(t, b)
+	right = b.threadName(old)
+
+	// A post whose thread is named right already, and an ended one, whose
+	// archived thread stays as it is.
+	withThread := func(threadID string, ended bool) {
+		p, _ := notePost()
+		p.StartAt, p.CreatedAt, p.ExpiresAt = old.StartAt, time.Now(), time.Now().Add(time.Hour)
+		p, err := b.store.CreatePost(p, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.store.AddMessages(p.ID, []lfg.MessageRef{{GuildID: "g1", ChannelID: "c1", MessageID: threadID}})
+		b.store.SetThread(p.ID, threadID)
+		if ended {
+			if _, err := b.store.UpdatePost(p.ID, func(p *lfg.Post) error { p.Status = lfg.StatusClosed; return nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	withThread("n1", false)
+	withThread("e1", true)
+
+	b.loops.Add(1)
+	b.renameOldThreads()
+	got := renamed(t, b, f, old.ID)
+	slices.Sort(got)
+	if want := []string{"m1: " + right, "m2: " + right}; !slices.Equal(got, want) {
+		t.Errorf("renames: %v, want %v", got, want)
+	}
+	if f.made("GET /channels/e1") || f.made("GET /channels/m3") {
+		t.Error("read the name of a thread under an ended post, or of one that was never started")
 	}
 }

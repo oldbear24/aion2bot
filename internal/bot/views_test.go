@@ -405,11 +405,36 @@ func TestSetupReport(t *testing.T) {
 }
 
 func TestThreadName(t *testing.T) {
-	b := testBot(t)
-	p := lfg.Post{DungeonID: "krao-cave", ModeID: "conquest", LeaderName: "Leader"}
-	if got := b.threadName(p); got != "Krao Cave · Conquest · Leader" {
-		t.Errorf("thread name %q", got)
+	b := storeBot(t)
+	if err := b.store.SetGuild(lfg.GuildConfig{GuildID: "cz", ChannelID: "c1", Lang: "cs"}); err != nil {
+		t.Fatal(err)
 	}
+	p := lfg.Post{DungeonID: "krao-cave", ModeID: "conquest", LeaderID: "L", LeaderName: "Leader", GuildID: "cz"}
+	if got := b.threadName(p); got != "Krao Cave · Conquest · Leader" {
+		t.Errorf("thread name without a start %q", got)
+	}
+
+	// The start comes first, in the leader's time zone: a guess from their
+	// server's language until they pick one in /profile.
+	p.StartAt = time.Date(2026, 12, 17, 19, 0, 0, 0, time.UTC)
+	if got := b.threadName(p); got != "17.12. 20:00 CET · Krao Cave · Conquest · Leader" {
+		t.Errorf("thread name on a Czech server %q", got)
+	}
+	p.StartAt = time.Date(2026, 7, 2, 22, 30, 0, 0, time.UTC)
+	if got := b.threadName(p); got != "03.07. 00:30 CEST · Krao Cave · Conquest · Leader" {
+		t.Errorf("thread name in summer time %q", got)
+	}
+	p.GuildID = "elsewhere"
+	if got := b.threadName(p); got != "02.07. 22:30 UTC · Krao Cave · Conquest · Leader" {
+		t.Errorf("thread name on an English server %q", got)
+	}
+	if err := b.store.SetProfile(lfg.Profile{UserID: "L", TimeZone: "Asia/Seoul"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.threadName(p); got != "03.07. 07:30 KST · Krao Cave · Conquest · Leader" {
+		t.Errorf("thread name in the leader's own zone %q", got)
+	}
+
 	p.LeaderName = strings.Repeat("Ž", 120)
 	if got := b.threadName(p); utf8.RuneCountInString(got) > 100 {
 		t.Errorf("thread name over Discord's 100 characters: %d", utf8.RuneCountInString(got))

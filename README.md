@@ -104,6 +104,9 @@ It uses Discord's new components:
      Their faction, a rally's game server and blocks still count. The leader is pinged for the first player as usual, and sees the open invitations
      in **Manage**, where they can withdraw them. The picker offers the members of the server **Manage** was opened on; players elsewhere can still join from the card.
 7. **Threads.** Each copy of a post gets a thread on its server as soon as it goes up, so anyone can ask the leader about the run, and the bot keeps them alike:
+   - A thread is named after the start, the dungeon, its mode and the leader, the start first so the thread list reads as a schedule: `17.12. 20:00 CET · Krao Cave · Conquest · Lea`.
+     A thread name is plain text, so the start is in the leader's time zone from `/profile` (until they pick one, a guess from the language of the server they posted on), with the zone named.
+     The names follow a new start, and on the first start of a version that names threads differently, the threads under the open posts are renamed.
    - A thread opens with the post's **Join**, **Leave** and ⚙️ **Manage** buttons, pinging nobody: Discord shows the card again at the top of the thread, but its buttons can't be pressed there.
    - Its notes go to every thread, in each server's language, as small cards like the post: a heading, who it's for, then the details
      (the player who joined with a ⚙️ **Manage** button, the role and start for an accepted player, the party by role in the reminder). Everyone is pinged **once** per run, on the server they posted or joined from:

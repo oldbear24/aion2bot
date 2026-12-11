@@ -66,11 +66,37 @@ func (b *Bot) timeZone(userID string, locale discordgo.Locale) *time.Location {
 	return time.UTC
 }
 
+// leaderZone is the time zone of a post's leader: the one saved in their
+// /profile, else a guess from the language of the server they posted on.
+func (b *Bot) leaderZone(p lfg.Post) *time.Location {
+	return b.timeZone(p.LeaderID, discordgo.Locale(b.guildLang(p.GuildID)))
+}
+
 // zoneLabel is "CET (UTC+1)", or just "UTC+5:30" where the zone has no
 // common abbreviation.
 func zoneLabel(loc *time.Location, now time.Time) string {
+	abbr, utc := zoneNames(loc, now)
+	if abbr == "" {
+		return utc
+	}
+	return abbr + " (" + utc + ")"
+}
+
+// zoneName is "CET", or "UTC+5:30" where the zone has no common
+// abbreviation.
+func zoneName(loc *time.Location, now time.Time) string {
+	abbr, utc := zoneNames(loc, now)
+	if abbr == "" {
+		return utc
+	}
+	return abbr
+}
+
+// zoneNames are a zone's common abbreviation at a time, if it has one, and
+// its offset from UTC, such as "CET" and "UTC+1".
+func zoneNames(loc *time.Location, now time.Time) (abbr, utc string) {
 	abbr, offset := now.In(loc).Zone()
-	utc := "UTC"
+	utc = "UTC"
 	if offset != 0 {
 		sign := "+"
 		if offset < 0 {
@@ -82,9 +108,9 @@ func zoneLabel(loc *time.Location, now time.Time) string {
 		}
 	}
 	if abbr == "" || abbr == "UTC" || strings.ContainsAny(abbr[:1], "+-") {
-		return utc
+		abbr = ""
 	}
-	return abbr + " (" + utc + ")"
+	return abbr, utc
 }
 
 func zoneOptions(selected string, l i18n.Lang, now time.Time) []discordgo.SelectMenuOption {
