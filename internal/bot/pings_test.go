@@ -188,12 +188,23 @@ func TestPlayersWhoPickedDMsGetTheirPingsByDM(t *testing.T) {
 	b.syncWG.Wait()
 }
 
-func TestInvitationsGoByDMToEveryone(t *testing.T) {
+func TestInvitationsGoByDMAndToTheThread(t *testing.T) {
 	t.Parallel()
-	// Nobody picked DMs; Discord refuses R's.
+	// Nobody picked DMs; Discord refuses R's. The post has a thread on g2
+	// as well, where S is a member and the others aren't.
 	f := dmDiscord("R")
+	answer := f.answerSent
+	f.answerSent = func(call, sent string) (int, string) {
+		switch call {
+		case "GET /guilds/g2/members/S":
+			return http.StatusOK, `{"user":{"id":"S"}}`
+		case "GET /guilds/g2/members/U", "GET /guilds/g2/members/R":
+			return http.StatusNotFound, `{"code":10007,"message":"Unknown Member"}`
+		}
+		return answer(call, sent)
+	}
 	b := goneBot(t, f)
-	p := postWithCard(t, b)
+	p := withThreads(t, b)
 	b.saveProfile(lfg.Profile{UserID: "S", ByDM: false})
 
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L", fmt.Sprintf(`{"custom_id":%q,"component_type":5,
@@ -208,10 +219,27 @@ func TestInvitationsGoByDMToEveryone(t *testing.T) {
 			t.Errorf("%s's invitation by DM was tried %d times: %q", id, len(dms), dms)
 		}
 	}
-	// The note in the thread pings only R, whose DM didn't go through.
+	// The note pings them all in the thread on g1, where they were invited,
+	// whether their DM went through or not, and none of them on g2.
 	notes := notesIn(f, "m1")
-	if len(notes) != 1 || !slices.Equal(pinged(t, notes[0]), []string{"R"}) || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
+	if len(notes) != 1 || !slices.Equal(pinged(t, notes[0]), []string{"U", "S", "R"}) || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation in the thread: %q", notes)
+	}
+	if notes := notesIn(f, "m2"); len(notes) != 1 || len(pinged(t, notes[0])) != 0 || !strings.Contains(notes[0], `\u003c@S\u003e`) ||
+		!strings.Contains(notes[0], "**una**") {
+		t.Fatalf("the invitation in the thread on g2: %q", notes)
+	}
+	// They're added to the threads on the servers they're members of.
+	for _, call := range []string{"PUT /channels/m1/thread-members/U", "PUT /channels/m1/thread-members/S",
+		"PUT /channels/m1/thread-members/R", "PUT /channels/m2/thread-members/S"} {
+		if !f.made(call) {
+			t.Errorf("not made: %s", call)
+		}
+	}
+	for _, call := range []string{"PUT /channels/m2/thread-members/U", "PUT /channels/m2/thread-members/R"} {
+		if f.made(call) {
+			t.Errorf("added a player to the thread of a server they aren't on: %s", call)
+		}
 	}
 }
 

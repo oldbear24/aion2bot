@@ -99,7 +99,7 @@ It uses Discord's new components:
      stay behind, and their slots open as when anyone leaves. A copy that's full already doesn't ping the servers' roles or send `/lfg-notify` alerts.
      It counts towards `max_runs_per_leader` like any run.
    - **Invite players** (📨) with the member picker, up to 10 at once and 25 open invitations: each gets a DM with a **Join** button, whatever they picked
-     in `/profile`, or, if Discord refuses it, is pinged in the thread under the post on the server they were invited on. Once they join, from there, the card, `/lfg-find` or `/lfg-mine`, they're in the party
+     in `/profile`, is pinged in the thread under the post on the server they were invited on, and is added to the threads on every linked server they're a member of. Once they join, from there, the card, `/lfg-find` or `/lfg-mine`, they're in the party
      straight away while it has room, with any role and class and whatever the post asks for gear score; once it's full, they join as reserves.
      Their faction, a rally's game server and blocks still count. The leader is pinged for the first player as usual, and sees the open invitations
      in **Manage**, where they can withdraw them. The picker offers the members of the server **Manage** was opened on; players elsewhere can still join from the card.
@@ -107,6 +107,8 @@ It uses Discord's new components:
    - A thread is named after the start, the dungeon, its mode and the leader, the start first so the thread list reads as a schedule: `17.12. 20:00 CET · Krao Cave · Conquest · Lea`.
      A thread name is plain text, so the start is in the leader's time zone from `/profile` (until they pick one, a guess from the language of the server they posted on), with the zone named.
      The names follow a new start, and on the first start of a version that names threads differently, the threads under the open posts are renamed.
+   - A thread stays in the thread list until its post ends. Discord archives a thread after a week without messages, the longest it allows,
+     and the bot reopens one under an open post right away (on its start, those archived while it was offline). A moderator who wants one closed locks it.
    - A thread opens with the post's **Join**, **Leave** and ⚙️ **Manage** buttons, pinging nobody: Discord shows the card again at the top of the thread, but its buttons can't be pressed there.
    - Its notes go to every thread, in each server's language, as small cards like the post: a heading, who it's for, then the details
      (the player who joined with a ⚙️ **Manage** button, the role and start for an accepted player, the party by role in the reminder). Everyone is pinged **once** per run, on the server they posted or joined from:
@@ -115,7 +117,7 @@ It uses Discord's new components:
    - The one exception is the **reminder** `reminder_minutes` before a planned start: the leader and the players accepted by then are pinged once more.
      Players accepted later were told the start already, and anyone can turn reminders off in `/profile`.
    - **Pings by DM.** A player who'd rather get these pings privately picks DMs in `/profile`: the leader's first player, being accepted or moving up,
-     the reminder, a run handed over to them and a copy they came along to then come by DM (invitations always do), with the same buttons (⚙️ **Manage**, **Join**, **Leave**).
+     the reminder, a run handed over to them and a copy they came along to then come by DM (invitations always do, and ping in the thread as well), with the same buttons (⚙️ **Manage**, **Join**, **Leave**).
      The notes still go to every thread, mentioning them without a ping. Picking DMs sends a first one, and only a DM that goes through turns them on:
      Discord refuses DMs to players who don't take them from server members, and the panel says what to change. A DM that fails later falls back to the ping in the thread.
    - What players write in one thread is relayed to the threads on the other servers, under the player's name and avatar (through a webhook in the LFG channel).
@@ -129,7 +131,7 @@ It uses Discord's new components:
      The bot counts once however many reacted elsewhere, so each server sees its own players' reactions plus the bot's for everyone else,
      and the bot takes its reaction back once nobody elsewhere has that one left. A moderator who clears a message's reactions also clears what the bot added on the other servers.
      Emojis from a server the bot isn't on can't be added elsewhere.
-   - The leader and everyone who joined are added to the thread on every linked server they're a member of.
+   - The leader, everyone who joined and the players the leader invited are added to the thread on every linked server they're a member of.
    - The leader and the players are linked with @mentions on every server they're a member of; elsewhere they show by name, since Discord can't resolve the mention there.
 
    The channel itself only holds the posts. If a server has no copy of the post, or the bot can't use threads there, pings go by DM instead.

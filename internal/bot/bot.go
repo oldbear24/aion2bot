@@ -72,7 +72,7 @@ type Bot struct {
 	deleteLater, archiveLater backoff
 
 	stop chan struct{}
-	// loops counts the maintenance loops, and the renaming of old threads
+	// loops counts the maintenance loops, and the catching up on threads
 	// at the start, which end once stop is closed.
 	loops sync.WaitGroup
 }
@@ -107,6 +107,7 @@ func New(token string, game *config.Game, store *lfg.Store, devGuild string) (*B
 	s.AddHandler(b.onMessageUpdate)
 	s.AddHandler(b.onMessageDelete)
 	s.AddHandler(b.onMessageDeleteBulk)
+	s.AddHandler(b.onThreadUpdate)
 	s.AddHandler(b.onReactionAdd)
 	s.AddHandler(b.onReactionRemove)
 	s.AddHandler(b.onReactionRemoveAll)
@@ -150,7 +151,7 @@ func (b *Bot) Start() error {
 		b.scheduleSync(p.ID)
 	}
 	b.loops.Add(3)
-	go b.renameOldThreads()
+	go b.catchUpThreads()
 	go b.every(maintenanceEvery, b.keepTime)
 	go b.every(maintenanceEvery, b.cleanUp)
 	go b.watchGateway()

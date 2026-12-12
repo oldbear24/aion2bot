@@ -148,7 +148,7 @@ func TestOldThreadNamesAreUpdatedAtTheStart(t *testing.T) {
 	withThread("e1", true)
 
 	b.loops.Add(1)
-	b.renameOldThreads()
+	b.catchUpThreads()
 	got := renamed(t, b, f, old.ID)
 	slices.Sort(got)
 	if want := []string{"m1: " + right, "m2: " + right}; !slices.Equal(got, want) {

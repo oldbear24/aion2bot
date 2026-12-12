@@ -14,9 +14,9 @@ import (
 )
 
 // The leader invites players to an open post from Manage, with Discord's
-// member picker. Each gets a DM with a Join button, or, if Discord refuses
-// it, is pinged in the thread under the post on the server they were
-// invited on. Once they join,
+// member picker. Each gets a DM with a Join button, is pinged in the thread
+// under the post on the server they were invited on, and is added to the
+// threads on every server they're a member of. Once they join,
 // they are in the party straight away while it has room, whatever role and
 // class they bring and whatever the post asks for gear score; once it is
 // full, they join as reserves. The leader can withdraw invitations until
@@ -167,25 +167,33 @@ func inviteSummary(sent []lfg.Invite, skipped map[string][]string, l i18n.Lang) 
 }
 
 // sendInvites sends the invited players a DM, whatever they picked in
-// /profile, and pings those Discord refuses it to in the thread under the
-// post on the server they were invited on. The note shows in the threads
-// on every server.
+// /profile, and pings them in the thread under the post on the server they
+// were invited on. The note shows in the threads on every server, and the
+// players are added to the threads on every server they're a member of, so
+// the thread shows up for them there.
 func (b *Bot) sendInvites(p lfg.Post, invites []lfg.Invite) {
 	now := time.Now()
 	pings := map[string][]string{}
+	invited := make([]lfg.Player, 0, len(invites))
 	for _, inv := range invites {
 		// The picker offers the members of the server it is on.
 		if inv.GuildID != "" {
 			b.members.set(inv.GuildID, inv.UserID, true, now)
 		}
 		pings[inv.GuildID] = append(pings[inv.GuildID], inv.UserID)
+		invited = append(invited, lfg.Player{UserID: inv.UserID, Name: inv.Name, GuildID: inv.GuildID})
 	}
 	b.learnMembers(p, p.GuildIDs())
-	b.dmOrPing(p, pings, func(guildID string, l i18n.Lang) discordgo.MessageComponent {
+	b.learnPlayers(invited, p.GuildIDs())
+	b.dmAndPing(p, pings, func(guildID string, l i18n.Lang) discordgo.MessageComponent {
 		return b.inviteNote(p, invites, guildID, l)
 	}, func(guildID, userID string) bool {
 		return b.dm(userID, b.inviteDM(p, b.guildLang(guildID)))
 	})
+	// The note started the threads that were missing.
+	if p, ok := b.store.Post(p.ID); ok {
+		b.addToThreads(p.Messages, invited)
+	}
 }
 
 // onUninvite withdraws the invitations the leader picked.

@@ -202,15 +202,16 @@ func (b *Bot) runRename(postID string, st *syncState) {
 	}
 }
 
-// renameOldThreads names the threads under the open posts as this version
-// does, where they are named otherwise, so they follow a change in how
-// threads are named on the first start after it. A thread named right is
-// left alone, as renaming it would also take it out of the archive.
-func (b *Bot) renameOldThreads() {
+// catchUpThreads brings the threads under the open posts up to date when the
+// bot starts: it reopens those Discord archived while the bot was away, has
+// those an older version started wait as long as this one's before Discord
+// archives them, and renames those named otherwise than this version names
+// them, so they follow a change in how threads are named.
+func (b *Bot) catchUpThreads() {
 	defer b.loops.Done()
-	defer guard("renaming old threads")
+	defer guard("catching up on threads")
 	for _, p := range b.store.ActivePosts() {
-		name := b.threadName(p)
+		name, rename := b.threadName(p), false
 		for _, ref := range p.Messages {
 			select {
 			case <-b.stop:
@@ -223,15 +224,54 @@ func (b *Bot) renameOldThreads() {
 			ch, err := b.s.Channel(ref.MessageID)
 			if err != nil {
 				if !isGone(err) {
-					log.Printf("read the name of thread %s of post %s: %v", ref.MessageID, p.ID, err)
+					log.Printf("read thread %s of post %s: %v", ref.MessageID, p.ID, err)
 				}
 				continue
 			}
-			if ch.Name != name {
-				b.scheduleRename(p.ID)
-				break
-			}
+			b.keepOpen(p.ID, ch)
+			rename = rename || ch.Name != name
 		}
+		if rename {
+			b.scheduleRename(p.ID)
+		}
+	}
+}
+
+// onThreadUpdate reopens a thread under an open post as soon as Discord
+// archives it after a week without messages: archived, it would drop out
+// of the thread list of everyone in it before the run. The threads under
+// ended posts, which the bot archives itself, stay archived.
+func (b *Bot) onThreadUpdate(_ *discordgo.Session, t *discordgo.ThreadUpdate) {
+	defer guard("keeping a thread open")
+	if t.Channel == nil || t.ThreadMetadata == nil || !t.ThreadMetadata.Archived {
+		return
+	}
+	if p, ok := b.store.PostByThread(t.ID); ok && p.Active() {
+		b.keepOpen(p.ID, t.Channel)
+	}
+}
+
+// keepOpen reopens a thread under an open post that Discord archived, and
+// has it wait a week, the longest Discord allows, before archiving it again.
+// A thread a moderator locked stays as it is. Only whoever started a thread,
+// or Manage Threads, may change how long it waits, so a thread a player
+// started is only reopened, which anyone who may write in it can do.
+func (b *Bot) keepOpen(postID string, ch *discordgo.Channel) {
+	md := ch.ThreadMetadata
+	if md == nil || md.Locked || !md.Archived && md.AutoArchiveDuration == threadArchiveMinutes {
+		return
+	}
+	open := false
+	_, err := b.s.ChannelEditComplex(ch.ID, &discordgo.ChannelEdit{Archived: &open, AutoArchiveDuration: threadArchiveMinutes})
+	if restCode(err) == discordgo.ErrCodeMissingPermissions && md.Archived {
+		_, err = b.s.ChannelEditComplex(ch.ID, &discordgo.ChannelEdit{Archived: &open})
+	}
+	switch restCode(err) {
+	case discordgo.ErrCodeMissingPermissions, discordgo.ErrCodeThreadIsLocked:
+		return
+	}
+	if err != nil && !isGone(err) {
+		log.Printf("keep thread %s of post %s open: %v", ch.ID, postID, err)
 	}
 }
 
@@ -284,7 +324,8 @@ func (b *Bot) addToThreads(threads []lfg.MessageRef, people []lfg.Player) {
 	}
 	forEach(adds, func(a add) {
 		err := b.s.ThreadMemberAdd(a.threadID, a.userID)
-		// Threads archive after a day without messages; reopen and retry.
+		// Discord archives a thread after a week without messages, and the
+		// bot may not have reopened it yet; reopen and retry.
 		if restCode(err) == discordgo.ErrCodePerformedOperationOnArchivedThread {
 			archived := false
 			if _, err = b.s.ChannelEditComplex(a.threadID, &discordgo.ChannelEdit{Archived: &archived}); err == nil {

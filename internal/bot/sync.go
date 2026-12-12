@@ -16,9 +16,10 @@ const (
 	syncDelay = time.Second
 	// Parallel Discord requests when sending or editing copies of a post.
 	fanOut = 5
-	// Threads under posts archive after a day without messages. A later
-	// ping brings the thread back.
-	threadArchiveMinutes = 1440
+	// Discord archives a thread after this long without messages: a week,
+	// the longest it allows. Those under open posts are reopened (see
+	// keepOpen), so they stay in the thread list until the run.
+	threadArchiveMinutes = 10080
 )
 
 type syncState struct{ dirty bool }
