@@ -13,7 +13,9 @@ import (
 // to every thread, mentioning them without a ping. A DM that doesn't go
 // through falls back to the ping in the thread, and a ping the thread can't
 // take, as the post has no copy or thread on that server, to a DM. An
-// invitation goes by DM to everyone, as the player isn't on the post yet.
+// invitation goes both ways, whatever the player picked: by DM, as they
+// aren't on the post yet and may not watch its thread, and with a ping in
+// the thread.
 
 // mentionBatch is how many users one note pings; Discord notifies at most
 // 100 users per message.
@@ -35,11 +37,14 @@ func (b *Bot) pingOrDM(p lfg.Post, pings map[string][]string,
 	b.notify(p, pings, b.wantsDM, note, dm)
 }
 
-// dmOrPing is pingOrDM for news every user gets by DM, whatever they picked
-// in /profile: the note pings only those whose DM didn't go through.
-func (b *Bot) dmOrPing(p lfg.Post, pings map[string][]string,
+// dmAndPing is pingOrDM for news every user gets both ways, whatever they
+// picked in /profile: by DM, and with a ping in the thread on the server
+// pings maps them to. Where that thread can't take the note, the DM is all
+// they get.
+func (b *Bot) dmAndPing(p lfg.Post, pings map[string][]string,
 	note func(guildID string, l i18n.Lang) discordgo.MessageComponent, dm func(guildID, userID string) bool) {
-	b.notify(p, pings, func(string) bool { return true }, note, dm)
+	b.sendDMs(pings, func(string) bool { return true }, dm)
+	b.announce(p, pings, true, note)
 }
 
 // notify is pingOrDM with byDM saying whom to try by DM first.

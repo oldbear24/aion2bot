@@ -337,13 +337,17 @@ func TestInviteFlow(t *testing.T) {
 	if answer := lastAnswer(f); !strings.Contains(answer, "Unicorn") || !strings.Contains(answer, "robot") || !strings.Contains(answer, "tom") {
 		t.Errorf("the panel doesn't say whom it invited and whom not:\n%s", answer)
 	}
-	// The invitation comes by DM; the note in the thread pings nobody.
+	// The invitation comes by DM and with a ping in the thread, which the
+	// player is added to.
 	if dms := sentTo(f, "dm"); len(dms) != 1 || !strings.Contains(dms[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation by DM: %q", dms)
 	}
 	notes := notesIn(f, "m1")
-	if len(notes) != 1 || len(pinged(t, notes[0])) != 0 || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
+	if len(notes) != 1 || !slices.Equal(pinged(t, notes[0]), []string{"U"}) || !strings.Contains(notes[0], customID(actJoin, p.ID)) {
 		t.Fatalf("the invitation in the thread: %q", notes)
+	}
+	if !f.made("PUT /channels/m1/thread-members/U") {
+		t.Errorf("the invited player wasn't added to the thread: %v", f.calls)
 	}
 
 	// The invited player can join as anything, below the gear score.

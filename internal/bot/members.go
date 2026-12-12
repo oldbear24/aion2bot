@@ -80,10 +80,16 @@ func (b *Bot) mentionable(userID, homeGuildID, guildID string) bool {
 // and pings only read the cache, so they never wait on Discord; this runs
 // before them.
 func (b *Bot) learnMembers(p lfg.Post, guildIDs []string) {
+	b.learnPlayers(p.People(), guildIDs)
+}
+
+// learnPlayers is learnMembers for the given players, such as those a
+// leader invited, who aren't on the post yet.
+func (b *Bot) learnPlayers(people []lfg.Player, guildIDs []string) {
 	now := time.Now()
 	var unknown []memberKey
 	for _, guildID := range guildIDs {
-		for _, pl := range p.People() {
+		for _, pl := range people {
 			if pl.GuildID == guildID {
 				continue
 			}
