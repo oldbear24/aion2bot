@@ -41,8 +41,8 @@ type Dungeon struct {
 type Mode struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// GS is the gear score the game requires to enter this mode.
-	GS int `json:"gs,omitempty"`
+	// CP is the Combat Power the game requires to enter this mode.
+	CP int `json:"cp,omitempty"`
 	// PartySize overrides the dungeon's party size for this mode.
 	PartySize int `json:"party_size,omitempty"`
 }
@@ -172,8 +172,8 @@ func (g *Game) validate() error {
 			if err := checkEntry("zone of "+d.ID, m.ID, m.Name, zones); err != nil {
 				return err
 			}
-			if m.GS < 0 {
-				return fmt.Errorf("abyss event %q zone %q: gs must not be negative", d.ID, m.ID)
+			if m.CP < 0 {
+				return fmt.Errorf("abyss event %q zone %q: cp must not be negative", d.ID, m.ID)
 			}
 		}
 		// The leader picks the size of each rally.
@@ -196,8 +196,8 @@ func (g *Game) validate() error {
 			if err := checkEntry("mode of "+d.ID, m.ID, m.Name, modes); err != nil {
 				return err
 			}
-			if m.PartySize == 1 || m.PartySize < 0 || m.GS < 0 {
-				return fmt.Errorf("dungeon %q mode %q: party_size must be at least 2 and gs not negative", d.ID, m.ID)
+			if m.PartySize == 1 || m.PartySize < 0 || m.CP < 0 {
+				return fmt.Errorf("dungeon %q mode %q: party_size must be at least 2 and cp not negative", d.ID, m.ID)
 			}
 		}
 	}

@@ -71,9 +71,9 @@ func (l Lang) N(n int, key string) string {
 // nbsp keeps a number from wrapping at its thousands separator.
 var nbsp = string(rune(0xA0))
 
-// GS writes a gear score: "4,500" in English, "4 500" in Czech, where a
+// CP writes a Combat Power: "180,000" in English, "180 000" in Czech, where a
 // comma would read as a decimal point.
-func (l Lang) GS(n int) string {
+func (l Lang) CP(n int) string {
 	sep := ","
 	if l == Czech {
 		sep = nbsp

@@ -34,7 +34,7 @@ var (
 	ErrNotInParty     = errors.New("user is not on this post")
 	ErrTooManyJoined  = errors.New("too many applicants")
 	ErrTooManyPosts   = errors.New("leader has too many open posts")
-	ErrGearScore      = errors.New("gear score below the post's requirement")
+	ErrCombatPower    = errors.New("Combat Power below the post's requirement")
 	ErrStillOpen      = errors.New("post has not ended")
 	ErrPartyTooBig    = errors.New("party doesn't fit the dungeon")
 	ErrNotRally       = errors.New("post is not a rally")
@@ -60,7 +60,7 @@ type Player struct {
 	Name      string `json:"name"`
 	ClassID   string `json:"class_id"`
 	RoleID    string `json:"role_id,omitempty"`
-	GS        int    `json:"gs,omitempty"`
+	CP        int    `json:"gs,omitempty"`
 	GuildID   string `json:"guild_id,omitempty"`
 	GuildName string `json:"guild_name,omitempty"`
 	// Char is the player's in-game character name, for the invite.
@@ -80,7 +80,7 @@ type MessageRef struct {
 
 // Invite is a player the leader invited to a post. Once they join, they
 // are in the party straight away, whatever the post is looking for and
-// asks for gear score.
+// asks for Combat Power.
 type Invite struct {
 	UserID string `json:"user_id"`
 	Name   string `json:"name"`
@@ -133,16 +133,16 @@ type Post struct {
 	LeaderName string `json:"leader_name"`
 	// LeaderChar is the leader's in-game character name.
 	LeaderChar string `json:"leader_char,omitempty"`
-	// LeaderClass, LeaderRole and LeaderGS are what the leader plays in
+	// LeaderClass, LeaderRole and LeaderCP are what the leader plays in
 	// the party; the class is empty when they didn't say.
 	LeaderClass string `json:"leader_class_id,omitempty"`
 	LeaderRole  string `json:"leader_role_id,omitempty"`
-	LeaderGS    int    `json:"leader_gs,omitempty"`
+	LeaderCP    int    `json:"leader_gs,omitempty"`
 	GuildID     string `json:"guild_id"`
 	GuildName   string `json:"guild_name"`
 	DungeonID   string `json:"dungeon_id"`
 	ModeID      string `json:"mode_id,omitempty"`
-	MinGS       int    `json:"min_gs,omitempty"`
+	MinCP       int    `json:"min_gs,omitempty"`
 	// LookingFor holds role IDs, class IDs, or just "any". It keeps its old
 	// JSON name so posts saved before roles existed still load.
 	LookingFor []string `json:"class_ids"`
@@ -280,35 +280,35 @@ func (p *Post) Party() []Player { return slices.Concat([]Player{p.Leader()}, p.A
 
 // Leader is the post's leader as a player.
 func (p *Post) Leader() Player {
-	return Player{UserID: p.LeaderID, Name: p.LeaderName, ClassID: p.LeaderClass, RoleID: p.LeaderRole, GS: p.LeaderGS,
+	return Player{UserID: p.LeaderID, Name: p.LeaderName, ClassID: p.LeaderClass, RoleID: p.LeaderRole, CP: p.LeaderCP,
 		GuildID: p.GuildID, GuildName: p.GuildName, Char: p.LeaderChar}
 }
 
-// ShowCharacter puts a player's character name and gear score on the post,
+// ShowCharacter puts a player's character name and Combat Power on the post,
 // wherever they are on it, the leader included: on their entries of one of
 // the given characters (named ignoring case), or of none. An empty name or
-// a zero gear score keeps what an entry has. It reports whether anything
+// a zero Combat Power keeps what an entry has. It reports whether anything
 // changed.
-func (p *Post) ShowCharacter(userID string, of []string, char string, gs int) bool {
+func (p *Post) ShowCharacter(userID string, of []string, char string, cp int) bool {
 	changed := false
-	show := func(entryChar *string, entryGS *int) {
+	show := func(entryChar *string, entryCP *int) {
 		if *entryChar != "" && !slices.ContainsFunc(of, func(c string) bool { return strings.EqualFold(c, *entryChar) }) {
 			return
 		}
 		if char != "" && *entryChar != char {
 			*entryChar, changed = char, true
 		}
-		if gs > 0 && *entryGS != gs {
-			*entryGS, changed = gs, true
+		if cp > 0 && *entryCP != cp {
+			*entryCP, changed = cp, true
 		}
 	}
 	if p.LeaderID == userID {
-		show(&p.LeaderChar, &p.LeaderGS)
+		show(&p.LeaderChar, &p.LeaderCP)
 	}
 	for _, list := range [][]Player{p.Applicants, p.Accepted, p.Reserves} {
 		for i := range list {
 			if list[i].UserID == userID {
-				show(&list[i].Char, &list[i].GS)
+				show(&list[i].Char, &list[i].CP)
 			}
 		}
 	}
@@ -357,7 +357,7 @@ func (p *Post) InGuild(guildID string) bool {
 // every place left is held for roles they can't play. A player whose role
 // would take such a place switches to a role still needed, if they can
 // (see Fit). A player the leader invited goes straight into the party
-// while it has room, whatever their gear score, and their invitation is
+// while it has room, whatever their Combat Power, and their invitation is
 // used up.
 func (p *Post) AddApplicant(pl Player, roles Roles) error { return p.join(pl, false, roles) }
 
@@ -379,8 +379,8 @@ func (p *Post) join(pl Player, reserve bool, roles Roles) error {
 		return ErrAlreadyJoined
 	case p.Crowded() && (reserve || !p.TakesStraightIn(pl.UserID)):
 		return ErrTooManyJoined
-	case pl.GS < p.MinGS && !invited:
-		return ErrGearScore
+	case pl.CP < p.MinCP && !invited:
+		return ErrCombatPower
 	}
 	// Before the invitation is used up: it lets a player switch to any
 	// role their class fills.
@@ -629,15 +629,15 @@ func (p *Post) AdjustMissing(delta, maxMissing int) error {
 	return nil
 }
 
-// SetDetails changes the minimum gear score, start and note of an active
-// post. Players already on it stay, whatever their gear score. A new start
+// SetDetails changes the minimum Combat Power, start and note of an active
+// post. Players already on it stay, whatever their Combat Power. A new start
 // moves the expiry to ttl after it, or after now for a run without one,
 // and gets a reminder of its own.
-func (p *Post) SetDetails(minGS int, startAt time.Time, note string, ttl time.Duration, now time.Time) error {
+func (p *Post) SetDetails(minCP int, startAt time.Time, note string, ttl time.Duration, now time.Time) error {
 	if !p.Active() {
 		return ErrNotOpen
 	}
-	p.MinGS, p.Note = minGS, note
+	p.MinCP, p.Note = minCP, note
 	if !startAt.Equal(p.StartAt) {
 		p.StartAt, p.Start, p.Reminded = startAt, "", false
 		p.ExpiresAt = now.Add(ttl)
@@ -733,7 +733,7 @@ func (p *Post) HandOver(userID string, stay bool) (Removal, error) {
 	old, next := p.Leader(), p.Accepted[i]
 	p.Accepted[i] = old
 	p.LeaderID, p.LeaderName, p.LeaderChar = next.UserID, next.Name, next.Char
-	p.LeaderClass, p.LeaderRole, p.LeaderGS = next.ClassID, next.RoleID, next.GS
+	p.LeaderClass, p.LeaderRole, p.LeaderCP = next.ClassID, next.RoleID, next.CP
 	if next.GuildID != "" {
 		p.GuildID, p.GuildName = next.GuildID, next.GuildName
 	}
@@ -832,8 +832,8 @@ const (
 )
 
 // Copy is a new open post like this one, for another start: the same
-// leader, dungeon or Abyss event, mode, size, faction, game server, gear
-// score and whom it is looking for, with the note given. The players who
+// leader, dungeon or Abyss event, mode, size, faction, game server,
+// Combat Power and whom it is looking for, with the note given. The players who
 // come along keep their places, except those leave reports true for, who
 // are taken off as when they leave: a reserve with their role takes their
 // slot, or it opens again. It expires ttl after its start, or after now

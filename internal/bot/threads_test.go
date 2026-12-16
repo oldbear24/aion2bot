@@ -83,7 +83,7 @@ func TestEditModal(t *testing.T) {
 	b := testBot(t)
 	zone, _ := time.LoadLocation("Europe/Prague")
 	start := time.Date(2026, 11, 7, 20, 30, 0, 0, zone)
-	p := lfg.Post{ID: "abc123", DungeonID: "krao-cave", ModeID: "conquest-hard", MinGS: 2700, StartAt: start,
+	p := lfg.Post{ID: "abc123", DungeonID: "krao-cave", ModeID: "conquest-hard", MinCP: 2700, StartAt: start,
 		Note: strings.Repeat("n", 300), Status: lfg.StatusOpen}
 
 	for _, l := range i18n.Langs {
@@ -96,11 +96,11 @@ func TestEditModal(t *testing.T) {
 			ti := c.(discordgo.Label).Component.(discordgo.TextInput)
 			values[ti.CustomID] = ti.Value
 		}
-		if values["gs"] != "2700" || values["note"] != p.Note || values["start"] != "07.11.2026 20:30" {
+		if values["cp"] != "2700" || values["note"] != p.Note || values["start"] != "07.11.2026 20:30" {
 			t.Errorf("%s edit modal is filled in with %v", l, values)
 		}
 		if !strings.Contains(m.Components[0].(discordgo.Label).Description, "2") {
-			t.Errorf("%s edit modal lacks the game's gear score hint", l)
+			t.Errorf("%s edit modal lacks the game's Combat Power hint", l)
 		}
 	}
 

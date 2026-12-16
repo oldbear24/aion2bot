@@ -7,7 +7,7 @@ services:
     env_file: .env
     volumes:
       - data:/data
-    # To change dungeons or GS requirements without a new release:
+    # To change dungeons or Combat Power requirements without a new release:
     #   - ./game.json:/app/game.json:ro
     logging:
       driver: json-file

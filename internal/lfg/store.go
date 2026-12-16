@@ -31,7 +31,7 @@ type Profile struct {
 	UserID  string
 	ClassID string
 	RoleID  string
-	GS      int
+	CP      int
 	// TimeZone is an IANA name such as "Europe/Prague"; empty means
 	// guess from the player's Discord language.
 	TimeZone string
@@ -272,6 +272,14 @@ var migrations = []string{
 	// of the roles it needs: no longer read.
 	`ALTER TABLE posts ADD COLUMN role_limits TEXT NOT NULL DEFAULT '{}'`,
 	`ALTER TABLE posts ADD COLUMN role_needs TEXT NOT NULL DEFAULT '{}'`,
+	// Season 2 of the game checks Combat Power, in the hundreds of thousands,
+	// where Season 1 checked a gear score of a few thousand. The gs columns
+	// hold Combat Power now, so the gear scores in them go: next to a post's
+	// Combat Power, they'd keep every player out.
+	`UPDATE profiles SET gs = 0 WHERE gs < 10000`,
+	`UPDATE players SET gs = 0 WHERE gs < 10000`,
+	`UPDATE posts SET min_gs = 0 WHERE min_gs < 10000`,
+	`UPDATE posts SET leader_gs = 0 WHERE leader_gs < 10000`,
 }
 
 var addColumn = regexp.MustCompile(`^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
@@ -943,7 +951,7 @@ func (s *Store) Profile(userID string) (Profile, bool) {
 	p := Profile{UserID: userID}
 	err := s.db.QueryRow(`SELECT class_id, role_id, gs, timezone, char_name, skip_reminders, faction, server, by_dm
 		FROM profiles WHERE user_id = ?`, userID).
-		Scan(&p.ClassID, &p.RoleID, &p.GS, &p.TimeZone, &p.Char, &p.SkipReminders, &p.Faction, &p.Server, &p.ByDM)
+		Scan(&p.ClassID, &p.RoleID, &p.CP, &p.TimeZone, &p.Char, &p.SkipReminders, &p.Faction, &p.Server, &p.ByDM)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("store: load profile %s: %v", userID, err)
@@ -961,7 +969,7 @@ func (s *Store) SetProfile(p Profile) error {
 			gs = excluded.gs, timezone = excluded.timezone, char_name = excluded.char_name,
 			skip_reminders = excluded.skip_reminders, faction = excluded.faction, server = excluded.server,
 			by_dm = excluded.by_dm, updated_at = excluded.updated_at`,
-		p.UserID, p.ClassID, p.RoleID, p.GS, p.TimeZone, p.Char, p.SkipReminders, p.Faction, p.Server, p.ByDM, millis(time.Now()))
+		p.UserID, p.ClassID, p.RoleID, p.CP, p.TimeZone, p.Char, p.SkipReminders, p.Faction, p.Server, p.ByDM, millis(time.Now()))
 	return err
 }
 
@@ -1064,9 +1072,9 @@ func loadPost(q querier, id string) (*Post, error) {
 	var lookingFor, pinged, hidden, invites, invited, roleNeeds string
 	var created, expires, closed, startAt, filled int64
 	err := q.QueryRow(selectPost+" WHERE id = ?", id).Scan(
-		&p.ID, &p.LeaderID, &p.LeaderName, &p.GuildID, &p.GuildName, &p.DungeonID, &p.ModeID, &p.MinGS, &lookingFor,
+		&p.ID, &p.LeaderID, &p.LeaderName, &p.GuildID, &p.GuildName, &p.DungeonID, &p.ModeID, &p.MinCP, &lookingFor,
 		&p.Missing, &p.Start, &p.Note, &p.Status, &created, &expires, &closed, &p.Revision, &pinged, &startAt,
-		&p.LeaderChar, &filled, &p.Reminded, &p.LeaderClass, &p.LeaderRole, &p.LeaderGS, &p.Rally, &p.Size,
+		&p.LeaderChar, &filled, &p.Reminded, &p.LeaderClass, &p.LeaderRole, &p.LeaderCP, &p.Rally, &p.Size,
 		&p.Faction, &p.Server, &hidden, &invites, &p.Archived, &invited, &roleNeeds)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1105,7 +1113,7 @@ func loadPost(q querier, id string) (*Post, error) {
 	for rows.Next() {
 		var pl Player
 		var accepted, reserve bool
-		if err := rows.Scan(&pl.UserID, &pl.Name, &pl.ClassID, &pl.RoleID, &pl.GS, &pl.GuildID, &pl.GuildName, &pl.Char,
+		if err := rows.Scan(&pl.UserID, &pl.Name, &pl.ClassID, &pl.RoleID, &pl.CP, &pl.GuildID, &pl.GuildName, &pl.Char,
 			&accepted, &reserve); err != nil {
 			return nil, err
 		}
@@ -1170,10 +1178,10 @@ func writePost(tx *sql.Tx, p *Post) error {
 		return err
 	}
 	_, err = tx.Exec(upsertPost,
-		p.ID, p.LeaderID, p.LeaderName, p.GuildID, p.GuildName, p.DungeonID, p.ModeID, p.MinGS, string(lookingFor),
+		p.ID, p.LeaderID, p.LeaderName, p.GuildID, p.GuildName, p.DungeonID, p.ModeID, p.MinCP, string(lookingFor),
 		p.Missing, p.Start, p.Note, p.Status, millis(p.CreatedAt), millis(p.ExpiresAt), millis(p.ClosedAt), p.Revision,
 		string(pinged), millis(p.StartAt), p.LeaderChar, millis(p.FilledAt), p.Reminded, p.LeaderClass, p.LeaderRole,
-		p.LeaderGS, p.Rally, p.Size, p.Faction, p.Server, string(hidden), string(invites), p.Archived, string(invited),
+		p.LeaderCP, p.Rally, p.Size, p.Faction, p.Server, string(hidden), string(invites), p.Archived, string(invited),
 		string(roleNeeds))
 	if err != nil {
 		return err
@@ -1190,7 +1198,7 @@ func writePost(tx *sql.Tx, p *Post) error {
 			position++
 			_, err := tx.Exec(`INSERT INTO players (post_id, user_id, name, class_id, role_id, gs, guild_id, guild_name, char_name,
 				accepted, reserve, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.ID, pl.UserID, pl.Name, pl.ClassID, pl.RoleID, pl.GS, pl.GuildID, pl.GuildName, pl.Char,
+				p.ID, pl.UserID, pl.Name, pl.ClassID, pl.RoleID, pl.CP, pl.GuildID, pl.GuildName, pl.Char,
 				group.accepted, group.reserve, position)
 			if err != nil {
 				return err

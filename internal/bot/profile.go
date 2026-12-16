@@ -35,7 +35,7 @@ const maxChar = 24
 
 // /profile shows what a player saved about themselves, to change it: their
 // main role and class, which the join form starts from, their faction,
-// character, game server and gear score, which /lfg-find and /lfg-notify
+// character, game server and Combat Power, which /lfg-find and /lfg-notify
 // match runs to, their time zone, whether they want reminders before runs
 // start, and whether the bot pings them in the threads or by DM.
 func (b *Bot) cmdProfile(i *discordgo.Interaction) error {
@@ -54,12 +54,12 @@ func (b *Bot) profilePanel(prof lfg.Profile, locale, done string, l i18n.Lang) d
 		plays = b.choiceText(prof.ClassID, prof.RoleID)
 	}
 	char := orDefault(charTag(prof.Char), unset)
-	gs := unset
-	if prof.GS > 0 {
-		gs = l.GS(prof.GS)
+	cp := unset
+	if prof.CP > 0 {
+		cp = l.CP(prof.CP)
 	}
 	summary := l.T("profile.plays", plays) + "\n" + l.T("profile.char_line", char) + "\n" +
-		l.T("profile.server_line", orDefault(escape(prof.Server), unset)) + "\n" + l.T("profile.gs_line", gs)
+		l.T("profile.server_line", orDefault(escape(prof.Server), unset)) + "\n" + l.T("profile.cp_line", cp)
 	zone := prof.TimeZone
 	if zone == "" {
 		zone = guessZone(locale)
@@ -105,12 +105,12 @@ func (b *Bot) profilePanel(prof lfg.Profile, locale, done string, l i18n.Lang) d
 }
 
 // profileForm asks for what a player types about themselves: their
-// character's name and game server, and their gear score.
+// character's name and game server, and their Combat Power.
 func (b *Bot) profileForm(prof lfg.Profile, l i18n.Lang) modal {
 	optional := false
-	gs := ""
-	if prof.GS > 0 {
-		gs = strconv.Itoa(prof.GS)
+	cp := ""
+	if prof.CP > 0 {
+		cp = strconv.Itoa(prof.CP)
 	}
 	return modal{
 		CustomID: idProfileModal,
@@ -119,10 +119,10 @@ func (b *Bot) profileForm(prof lfg.Profile, l i18n.Lang) modal {
 			charInput(prof.Char, l),
 			serverInput(prof.Server, l.T("profile.server_help"), false, l),
 			discordgo.Label{
-				Label:       l.T("profile.gs"),
-				Description: l.T("profile.gs_help"),
-				Component: discordgo.TextInput{CustomID: "gs", Style: discordgo.TextInputShort, Value: gs,
-					Placeholder: l.T("join.gs_ph"), Required: &optional, MaxLength: 8},
+				Label:       l.T("profile.cp"),
+				Description: l.T("profile.cp_help"),
+				Component: discordgo.TextInput{CustomID: "cp", Style: discordgo.TextInputShort, Value: cp,
+					Placeholder: l.T("join.cp_ph"), Required: &optional, MaxLength: cpInputLength},
 			},
 		},
 	}
@@ -191,7 +191,7 @@ func (b *Bot) turnOnDMs(i *discordgo.Interaction, prof lfg.Profile) error {
 	return b.editReply(i, b.profilePanel(prof, string(i.Locale), l.T("profile.dm_saved"), l))
 }
 
-// onProfileSubmit saves the character, game server and gear score from the
+// onProfileSubmit saves the character, game server and Combat Power from the
 // form opened on the /profile panel.
 func (b *Bot) onProfileSubmit(i *discordgo.Interaction) error {
 	userID, _ := interactionUser(i)
@@ -201,12 +201,12 @@ func (b *Bot) onProfileSubmit(i *discordgo.Interaction) error {
 	if !ok {
 		prof = lfg.Profile{UserID: userID}
 	}
-	gs, err := parseGS(first(values["gs"]))
+	cp, err := parseCP(first(values["cp"]))
 	if err != nil {
-		return b.update(i, b.profilePanel(prof, string(i.Locale), "⚠️ "+l.T("profile.bad_gs"), l))
+		return b.update(i, b.profilePanel(prof, string(i.Locale), "⚠️ "+l.T("profile.bad_cp"), l))
 	}
 	old := prof
-	prof.GS, prof.Char, prof.Server = gs, cleanChar(first(values["char"])), cleanChar(first(values["server"]))
+	prof.CP, prof.Char, prof.Server = cp, cleanChar(first(values["char"])), cleanChar(first(values["server"]))
 	return b.updateProfile(i, old, prof)
 }
 
@@ -223,7 +223,7 @@ func (b *Bot) updateProfile(i *discordgo.Interaction, old, prof lfg.Profile) err
 	return err
 }
 
-// followProfile puts the character name and gear score a player saved in
+// followProfile puts the character name and Combat Power a player saved in
 // /profile on the open runs they are on, so the leader and the party see
 // them. Their entries of the character the profile names, or of none,
 // follow it. A new name counts as the character renamed, so the entries
@@ -231,7 +231,7 @@ func (b *Bot) updateProfile(i *discordgo.Interaction, old, prof lfg.Profile) err
 // new one: then they switched to another character, and the old one's
 // entries stay, as on an alt.
 func (b *Bot) followProfile(old, prof lfg.Profile) {
-	if old.Char == prof.Char && old.GS == prof.GS {
+	if old.Char == prof.Char && old.CP == prof.CP {
 		return
 	}
 	var posts []lfg.Post
@@ -247,7 +247,7 @@ func (b *Bot) followProfile(old, prof lfg.Profile) {
 	}
 	for _, p := range posts {
 		_, err := b.store.UpdatePost(p.ID, func(stored *lfg.Post) error {
-			if !stored.Active() || !stored.ShowCharacter(prof.UserID, of, prof.Char, prof.GS) {
+			if !stored.Active() || !stored.ShowCharacter(prof.UserID, of, prof.Char, prof.CP) {
 				return errUnchanged
 			}
 			return nil
@@ -303,20 +303,20 @@ func charSuffix(char string) string {
 	return " · " + charTag(char)
 }
 
-// rememberJoin keeps the player's profile current: the gear score,
+// rememberJoin keeps the player's profile current: the Combat Power,
 // character name, faction and game server follow their latest join, as
 // they belong to the character they joined with, while a main role and
 // class they saved themselves stays.
 func (b *Bot) rememberJoin(pl lfg.Player, faction, server string) {
 	prof, ok := b.store.Profile(pl.UserID)
-	if ok && pl.GS == 0 && pl.Char == "" && faction == "" && server == "" {
+	if ok && pl.CP == 0 && pl.Char == "" && faction == "" && server == "" {
 		return
 	}
 	if !ok {
 		prof = lfg.Profile{UserID: pl.UserID, ClassID: pl.ClassID, RoleID: pl.RoleID}
 	}
-	if pl.GS > 0 {
-		prof.GS = pl.GS
+	if pl.CP > 0 {
+		prof.CP = pl.CP
 	}
 	if pl.Char != "" {
 		prof.Char = pl.Char

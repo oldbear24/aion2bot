@@ -71,13 +71,13 @@ func busyPost(b *Bot) lfg.Post {
 	dungeon := b.game.Dungeons[0]
 	p := lfg.Post{
 		ID: "abc123", LeaderID: "1", LeaderName: long, LeaderChar: char, GuildName: strings.Repeat("G", 100),
-		DungeonID: dungeon.ID, ModeID: dungeon.Modes[len(dungeon.Modes)-1].ID, MinGS: 99999,
+		DungeonID: dungeon.ID, ModeID: dungeon.Modes[len(dungeon.Modes)-1].ID, MinCP: maxCP,
 		LookingFor: []string{"tank", "healer", "dps", "gladiator", "chanter"}, Missing: 2,
 		Start: strings.Repeat("s", 60), Note: strings.Repeat("note *with* _markdown_\n", 13),
 		Status: lfg.StatusOpen, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
 	}
 	for n := range lfg.MaxApplicants {
-		pl := lfg.Player{UserID: fmt.Sprint(100 + n), Name: long, ClassID: "cleric", RoleID: "healer", GS: 99999, GuildID: "g2", GuildName: p.GuildName, Char: char}
+		pl := lfg.Player{UserID: fmt.Sprint(100 + n), Name: long, ClassID: "cleric", RoleID: "healer", CP: maxCP, GuildID: "g2", GuildName: p.GuildName, Char: char}
 		if n < lfg.MaxApplicants-5 {
 			p.Applicants = append(p.Applicants, pl)
 		} else {
@@ -85,7 +85,7 @@ func busyPost(b *Bot) lfg.Post {
 		}
 	}
 	for n := range 9 {
-		p.Accepted = append(p.Accepted, lfg.Player{UserID: fmt.Sprint(200 + n), Name: long, ClassID: "gladiator", RoleID: "tank", GS: 99999, GuildID: "g2", GuildName: p.GuildName, Char: char})
+		p.Accepted = append(p.Accepted, lfg.Player{UserID: fmt.Sprint(200 + n), Name: long, ClassID: "gladiator", RoleID: "tank", CP: maxCP, GuildID: "g2", GuildName: p.GuildName, Char: char})
 	}
 	return p
 }
@@ -222,7 +222,7 @@ func TestModalsFitDiscordLimits(t *testing.T) {
 	b.selectDungeon(&d, "krao-cave")
 	abyss := draft{Abyss: true, LookingFor: []string{config.AnyID}}
 	b.selectDungeon(&abyss, "artifact-siege")
-	prof := lfg.Profile{ClassID: "gladiator", RoleID: "tank", GS: 99999}
+	prof := lfg.Profile{ClassID: "gladiator", RoleID: "tank", CP: maxCP}
 	// A rally of a faction and game server the profile doesn't have asks
 	// the most when joining.
 	r := rally(0, 1)
@@ -274,7 +274,7 @@ func TestOtherPanelsFitDiscordLimits(t *testing.T) {
 func TestJoinFormStartsFromProfile(t *testing.T) {
 	b := testBot(t)
 	p := busyPost(b)
-	m := b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank", GS: 3150}, false, false, i18n.English)
+	m := b.joinModal(p, lfg.Profile{ClassID: "gladiator", RoleID: "tank", CP: 3150}, false, false, i18n.English)
 	sel := m.Components[0].(discordgo.Label).Component.(modalSelect)
 	var picked []string
 	for _, o := range sel.Options {
@@ -285,8 +285,8 @@ func TestJoinFormStartsFromProfile(t *testing.T) {
 	if !slices.Equal(picked, []string{"gladiator|tank"}) {
 		t.Errorf("pre-selected %v", picked)
 	}
-	if gs := m.Components[1].(discordgo.Label).Component.(discordgo.TextInput).Value; gs != "3150" {
-		t.Errorf("gear score prefilled as %q", gs)
+	if cp := m.Components[1].(discordgo.Label).Component.(discordgo.TextInput).Value; cp != "3150" {
+		t.Errorf("Combat Power prefilled as %q", cp)
 	}
 
 	// A saved combination the post doesn't ask for isn't forced on the player.
@@ -445,10 +445,10 @@ func TestDraftFollowsDungeonModes(t *testing.T) {
 	b := testBot(t)
 	d := draft{LookingFor: []string{config.AnyID}, Missing: 9}
 
-	// The minimum gear score is optional, so picking a mode leaves it alone.
+	// The minimum Combat Power is optional, so picking a mode leaves it alone.
 	b.selectDungeon(&d, "abyssal-forge-ludra")
-	if d.ModeID != "conquest" || d.MinGS != 0 || d.Missing != 9 || b.gameMinGS(d) != 2800 {
-		t.Fatalf("ludra: mode %q gs %d missing %d", d.ModeID, d.MinGS, d.Missing)
+	if d.ModeID != "conquest" || d.MinCP != 0 || d.Missing != 9 || b.gameMinCP(d) != 0 {
+		t.Fatalf("ludra: mode %q cp %d missing %d", d.ModeID, d.MinCP, d.Missing)
 	}
 
 	// A 5-player dungeon caps the missing count at 4.
@@ -456,10 +456,10 @@ func TestDraftFollowsDungeonModes(t *testing.T) {
 	if d.ModeID != "exploration" || d.Missing != 4 {
 		t.Fatalf("krao: mode %q missing %d", d.ModeID, d.Missing)
 	}
-	d.MinGS = 2700
+	d.MinCP = 130000
 	b.selectMode(&d, "conquest-hard")
-	if d.MinGS != 2700 || b.gameMinGS(d) != 2600 {
-		t.Fatalf("krao hard: leader's gs %d, game's %d", d.MinGS, b.gameMinGS(d))
+	if d.MinCP != 130000 || b.gameMinCP(d) != 120000 {
+		t.Fatalf("krao hard: leader's cp %d, game's %d", d.MinCP, b.gameMinCP(d))
 	}
 
 	b.selectDungeon(&d, "dredgion-depot")
@@ -467,8 +467,8 @@ func TestDraftFollowsDungeonModes(t *testing.T) {
 		t.Fatalf("dredgion: mode %q missing %d", d.ModeID, d.Missing)
 	}
 	b.selectMode(&d, "hard")
-	if b.gameMinGS(d) != 2000 || b.draftMaxMissing(d) != 3 {
-		t.Fatalf("dredgion hard: gs %d max missing %d", b.gameMinGS(d), b.draftMaxMissing(d))
+	if b.draftMaxMissing(d) != 3 {
+		t.Fatalf("dredgion hard: max missing %d", b.draftMaxMissing(d))
 	}
 	b.selectMode(&d, "no-such-mode")
 	if d.ModeID != "hard" {
@@ -476,23 +476,24 @@ func TestDraftFollowsDungeonModes(t *testing.T) {
 	}
 }
 
-func TestParseGS(t *testing.T) {
+func TestParseCP(t *testing.T) {
 	for in, want := range map[string]int{
-		"3000": 3000, "3,000": 3000, "3 150": 3150, "3.2k": 3200, "4K": 4000, "GS 2800+": 2800, "3.000": 3000, "": 0,
+		"180000": 180000, "180,000": 180000, "187 432": 187432, "187.5k": 187500, "180K": 180000, "CP 180,000+": 180000,
+		"180.000": 180000, "1,250,000": 1250000, "1250k": 1250000, "9,999,999": maxCP, "": 0,
 	} {
-		if got, err := parseGS(in); err != nil || got != want {
-			t.Errorf("parseGS(%q) = %d, %v; want %d", in, got, err, want)
+		if got, err := parseCP(in); err != nil || got != want {
+			t.Errorf("parseCP(%q) = %d, %v; want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"abc", "-5", "1000000"} {
-		if _, err := parseGS(in); err == nil {
-			t.Errorf("parseGS(%q) should fail", in)
+	for _, in := range []string{"abc", "-5", "-5k", "10000000", "10000k", "GS 2800"} {
+		if _, err := parseCP(in); err == nil {
+			t.Errorf("parseCP(%q) should fail", in)
 		}
 	}
 	// Czech players write decimals with a comma and thousands with a space.
-	for in, want := range map[string]int{"3,2k": 3200, "4" + nbsp + "500": 4500} {
-		if got, err := parseGS(in); err != nil || got != want {
-			t.Errorf("parseGS(%q) = %d, %v; want %d", in, got, err, want)
+	for in, want := range map[string]int{"187,5k": 187500, "180" + nbsp + "000": 180000} {
+		if got, err := parseCP(in); err != nil || got != want {
+			t.Errorf("parseCP(%q) = %d, %v; want %d", in, got, err, want)
 		}
 	}
 }
@@ -503,7 +504,7 @@ const joinSubmit = `{
 	"member": {"user": {"id": "7", "username": "player", "global_name": "Player"}},
 	"data": {"custom_id": "lfg:joinform:abc123", "components": [
 		{"type": 18, "id": 1, "component": {"type": 3, "id": 2, "custom_id": "choice", "values": ["gladiator|tank"]}},
-		{"type": 18, "id": 3, "component": {"type": 4, "id": 4, "custom_id": "gs", "value": "3,150"}}
+		{"type": 18, "id": 3, "component": {"type": 4, "id": 4, "custom_id": "cp", "value": "3,150"}}
 	]}
 }`
 
@@ -517,7 +518,7 @@ func TestModalValues(t *testing.T) {
 		t.Fatalf("custom id: %q %q %v", action, postID, ok)
 	}
 	v := modalValues(data.Components)
-	if first(v["choice"]) != "gladiator|tank" || first(v["gs"]) != "3,150" {
+	if first(v["choice"]) != "gladiator|tank" || first(v["cp"]) != "3,150" {
 		t.Fatalf("unexpected values: %v", v)
 	}
 	if id, name := interactionUser(&i); id != "7" || name != "Player" {
@@ -601,6 +602,9 @@ func TestJoinChoicesFollowRoles(t *testing.T) {
 		}
 		return out
 	}
+	if got := labels("brawler"); !slices.Equal(got, []string{"brawler|dps"}) {
+		t.Errorf("brawler: %v", got)
+	}
 	if got := labels("tank"); !slices.Equal(got, []string{"gladiator|tank", "templar|tank"}) {
 		t.Errorf("tank: %v", got)
 	}
@@ -608,8 +612,8 @@ func TestJoinChoicesFollowRoles(t *testing.T) {
 	if got := labels("healer", "gladiator"); !slices.Equal(got, []string{"gladiator|tank", "gladiator|dps", "cleric|healer", "chanter|healer"}) {
 		t.Errorf("healer + gladiator: %v", got)
 	}
-	if got := len(labels(config.AnyID)); got != 12 {
-		t.Errorf("any: %d choices, want every class/role pair (12)", got)
+	if got := len(labels(config.AnyID)); got != 13 {
+		t.Errorf("any: %d choices, want every class/role pair (13)", got)
 	}
 
 	for _, c := range []struct {
@@ -692,12 +696,12 @@ func TestLeaderIsInTheParty(t *testing.T) {
 	p.Accepted = []lfg.Player{chanter}
 
 	// A Cleric leading the party heals, so the Chanter shows as DPS.
-	p.LeaderClass, p.LeaderRole, p.LeaderGS = "cleric", "healer", 3100
+	p.LeaderClass, p.LeaderRole, p.LeaderCP = "cleric", "healer", 3100
 	if got := b.shownRole(p, chanter); got != "dps" {
 		t.Errorf("chanter next to a cleric leader shows as %q", got)
 	}
 	roster = b.rosterText(p, "", true, i18n.English)
-	want := b.roleBullet("healer") + " 👑 **Lea** <@L> — " + b.game.ClassOrUnknown("cleric").Emoji + " Cleric · GS 3,100"
+	want := b.roleBullet("healer") + " 👑 **Lea** <@L> — " + b.game.ClassOrUnknown("cleric").Emoji + " Cleric · CP 3,100"
 	if !strings.Contains(roster, want) {
 		t.Errorf("roster misses %q:\n%s", want, roster)
 	}
@@ -807,7 +811,11 @@ func TestDungeonPartySizeLimitsMissing(t *testing.T) {
 		{"dredgion-depot", "hard", 3},
 		{"abyssal-forge-ludra", "conquest", 9},
 		{"abyssal-forge-ludra", "easy", 9},
-		{"corroded-decontamination-facility", "event", 9},
+		{"cradle-of-nihility", "conquest", 4},
+		{"dying-dramatas-nest", "conquest-hard", 4},
+		{"submerged-life-temple", "stage-3", 4},
+		{"fire-temple", "conquest-hard", 4},
+		{"ferocious-horn-den", "conquest-hard", 4},
 	} {
 		d, ok := b.game.Dungeon(c.dungeon)
 		if !ok {
@@ -962,18 +970,18 @@ func TestOnlyAdminsSeeAdminCommands(t *testing.T) {
 func TestCardSpeaksTheServersLanguage(t *testing.T) {
 	b := testBot(t)
 	p := lfg.Post{ID: "abc123", LeaderID: "L", LeaderName: "Lea", GuildID: "g1", DungeonID: "krao-cave",
-		ModeID: "conquest-hard", MinGS: 2600, LookingFor: []string{"tank", config.AnyID}, Missing: 3, Status: lfg.StatusOpen}
+		ModeID: "conquest-hard", MinCP: 2600, LookingFor: []string{"tank", config.AnyID}, Missing: 3, Status: lfg.StatusOpen}
 	texts := func(l i18n.Lang) string {
 		raw, _ := json.Marshal(b.postCard(p, "g1", "", l))
 		return string(raw)
 	}
 	cs, en := texts(i18n.Czech), texts(i18n.English)
-	for _, want := range []string{"Hledáme ještě 3", "Libovolné povolání", "Přidat se", "GS 2", "V partě (1)"} {
+	for _, want := range []string{"Hledáme ještě 3", "Libovolné povolání", "Přidat se", "CP 2", "V partě (1)"} {
 		if !strings.Contains(cs, want) {
 			t.Errorf("Czech card lacks %q", want)
 		}
 	}
-	for _, want := range []string{"Looking for 3 more", "Any class", "Join", "GS 2,600+", "In the party (1)"} {
+	for _, want := range []string{"Looking for 3 more", "Any class", "Join", "CP 2,600+", "In the party (1)"} {
 		if !strings.Contains(en, want) {
 			t.Errorf("English card lacks %q", want)
 		}

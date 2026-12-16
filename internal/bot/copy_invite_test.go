@@ -322,7 +322,7 @@ func TestInviteFlow(t *testing.T) {
 	f := inviteDiscord()
 	b := goneBot(t, f)
 	p := postWithCard(t, b)
-	p, _ = b.store.UpdatePost(p.ID, func(p *lfg.Post) error { p.MinGS = 3000; return nil })
+	p, _ = b.store.UpdatePost(p.ID, func(p *lfg.Post) error { p.MinCP = 3000; return nil })
 
 	// The leader picks a player, a bot and someone already on the post.
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "L", fmt.Sprintf(`{"custom_id":%q,"component_type":5,
@@ -350,7 +350,7 @@ func TestInviteFlow(t *testing.T) {
 		t.Errorf("the invited player wasn't added to the thread: %v", f.calls)
 	}
 
-	// The invited player can join as anything, below the gear score.
+	// The invited player can join as anything, below the Combat Power.
 	b.onInteraction(nil, interaction(t, discordgo.InteractionMessageComponent, "U",
 		fmt.Sprintf(`{"custom_id":%q,"component_type":2}`, customID(actJoin, p.ID))))
 	if form := lastAnswer(f); !strings.Contains(form, `"value":"cleric|healer"`) || !strings.Contains(form, `"required":false`) {
@@ -358,7 +358,7 @@ func TestInviteFlow(t *testing.T) {
 	}
 	b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, "U", fmt.Sprintf(`{"custom_id":%q,"components":[
 		{"type":18,"component":{"type":3,"custom_id":"choice","values":["cleric|healer"]}},
-		{"type":18,"component":{"type":4,"custom_id":"gs","value":"1200"}},
+		{"type":18,"component":{"type":4,"custom_id":"cp","value":"1200"}},
 		{"type":18,"component":{"type":4,"custom_id":"char","value":"Uni"}}]}`, customID(actJoinForm, p.ID))))
 	b.syncWG.Wait()
 	p, _ = b.store.Post(p.ID)
@@ -370,10 +370,10 @@ func TestInviteFlow(t *testing.T) {
 		t.Errorf("the leader's note: %q", notes)
 	}
 
-	// Anyone else still needs the gear score and waits for the leader.
+	// Anyone else still needs the Combat Power and waits for the leader.
 	b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, "V", fmt.Sprintf(`{"custom_id":%q,"components":[
 		{"type":18,"component":{"type":3,"custom_id":"choice","values":["gladiator|tank"]}},
-		{"type":18,"component":{"type":4,"custom_id":"gs","value":"3100"}}]}`, customID(actJoinForm, p.ID))))
+		{"type":18,"component":{"type":4,"custom_id":"cp","value":"3100"}}]}`, customID(actJoinForm, p.ID))))
 	if p, _ = b.store.Post(p.ID); slices.IndexFunc(p.Applicants, func(pl lfg.Player) bool { return pl.UserID == "V" }) < 0 {
 		t.Errorf("an uninvited player isn't waiting: %+v", p)
 	}

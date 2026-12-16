@@ -144,7 +144,7 @@ func (b *Bot) guildLang(guildID string) i18n.Lang {
 func (b *Bot) postCard(p lfg.Post, guildID, pingRoleID string, l i18n.Lang) []discordgo.MessageComponent {
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 	header := "## " + strings.TrimSpace(dungeon.Emoji+" "+dungeon.Name)
-	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinGS, l), b.sideLine(p, l)); line != "" {
+	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinCP, l), b.sideLine(p, l)); line != "" {
 		header += "\n" + line
 	}
 	header += "\n" + b.statusLine(p, l)
@@ -359,15 +359,15 @@ func (b *Bot) plainRoleName(roleID string) string {
 	return roleID
 }
 
-// difficultyLine is "**Conquest [Hard]** · GS 4,500+", or less when the
-// post has no mode or gear score.
-func difficultyLine(d config.Dungeon, modeID string, minGS int, l i18n.Lang) string {
+// difficultyLine is "**Conquest [Hard]** · CP 120,000+", or less when the
+// post has no mode or Combat Power.
+func difficultyLine(d config.Dungeon, modeID string, minCP int, l i18n.Lang) string {
 	var parts []string
 	if m, ok := d.Mode(modeID); ok {
 		parts = append(parts, "**"+m.Name+"**")
 	}
-	if minGS > 0 {
-		parts = append(parts, "GS "+l.GS(minGS)+"+")
+	if minCP > 0 {
+		parts = append(parts, "CP "+l.CP(minCP)+"+")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -428,7 +428,7 @@ func (b *Bot) rosterTextIn(p lfg.Post, viewerGuildID string, leaderView bool, ro
 }
 
 // memberLine is one player on a post, as seen on viewerGuildID's copy:
-// the colour of their role, their name, character, class, gear score and
+// the colour of their role, their name, character, class, Combat Power and
 // home server. The leader wears the crown, which stands in for the colour
 // when they didn't pick a role. leaderView links every player.
 func (b *Bot) memberLine(p lfg.Post, pl lfg.Player, viewerGuildID string, leaderView bool, l i18n.Lang) string {
@@ -447,8 +447,8 @@ func (b *Bot) memberLine(p lfg.Post, pl lfg.Player, viewerGuildID string, leader
 		c := b.game.ClassOrUnknown(pl.ClassID)
 		s += " — " + strings.TrimSpace(c.Emoji+" "+c.Name)
 	}
-	if pl.GS > 0 {
-		s += " · GS " + l.GS(pl.GS)
+	if pl.CP > 0 {
+		s += " · CP " + l.CP(pl.CP)
 	}
 	if pl.GuildName != "" && pl.GuildID != viewerGuildID {
 		s += " · *" + escape(truncate(pl.GuildName, guildTagLength)) + "*"
@@ -536,7 +536,7 @@ func (b *Bot) draftPanel(d draft, l i18n.Lang) discordgo.MessageComponent {
 	if d.Abyss && d.StartAt.IsZero() {
 		start = l.T("card.abyss_start_default")
 	}
-	summary := detailsSummary(d.MinGS, b.gameMinGS(d), start, d.Note, l)
+	summary := detailsSummary(d.MinCP, b.gameMinCP(d), start, d.Note, l)
 	if d.Abyss {
 		summary += "\n" + serverSummary(d.Server, l)
 	} else {
@@ -680,7 +680,7 @@ func (b *Bot) detailsModal(d draft, l i18n.Lang) modal {
 	if d.Abyss {
 		server = &d.Server
 	}
-	return detailsForm(draftID(fieldDetails, d.Abyss), b.gameMinGS(d), d.MinGS, d.StartInput, d.zone(), d.Note, server, l)
+	return detailsForm(draftID(fieldDetails, d.Abyss), b.gameMinCP(d), d.MinCP, d.StartInput, d.zone(), d.Note, server, l)
 }
 
 // editModal is the same form for a post that is already up, filled in
@@ -691,31 +691,31 @@ func (b *Bot) editModal(p lfg.Post, zone *time.Location, l i18n.Lang) modal {
 	if p.Rally {
 		server = &p.Server
 	}
-	return detailsForm(customID(actEditForm, p.ID), m.GS, p.MinGS, startInput(p.StartAt, zone), zone, p.Note, server, l)
+	return detailsForm(customID(actEditForm, p.ID), m.CP, p.MinCP, startInput(p.StartAt, zone), zone, p.Note, server, l)
 }
 
-// detailsForm asks for the minimum gear score, the start and a note, and
-// for a rally, which takes server, the game server it gathers on. gameGS
+// detailsForm asks for the minimum Combat Power, the start and a note, and
+// for a rally, which takes server, the game server it gathers on. gameCP
 // is what the game asks for the difficulty, shown as a hint.
-func detailsForm(id string, gameGS, minGS int, start string, zone *time.Location, note string, server *string, l i18n.Lang) modal {
+func detailsForm(id string, gameCP, minCP int, start string, zone *time.Location, note string, server *string, l i18n.Lang) modal {
 	optional := false
-	gsHelp := l.T("details.gs_help")
-	if gameGS > 0 {
-		gsHelp = l.T("details.gs_game", l.GS(gameGS))
+	cpHelp := l.T("details.cp_help")
+	if gameCP > 0 {
+		cpHelp = l.T("details.cp_game", l.CP(gameCP))
 	}
-	gs := ""
-	if minGS > 0 {
-		gs = strconv.Itoa(minGS)
+	cp := ""
+	if minCP > 0 {
+		cp = strconv.Itoa(minCP)
 	}
 	m := modal{
 		CustomID: id,
 		Title:    l.T("details.title"),
 		Components: []discordgo.MessageComponent{
 			discordgo.Label{
-				Label:       l.T("details.gs"),
-				Description: truncate(gsHelp, 100),
-				Component: discordgo.TextInput{CustomID: "gs", Style: discordgo.TextInputShort, Value: gs,
-					Placeholder: l.T("details.gs_ph"), Required: &optional, MaxLength: 8},
+				Label:       l.T("details.cp"),
+				Description: truncate(cpHelp, 100),
+				Component: discordgo.TextInput{CustomID: "cp", Style: discordgo.TextInputShort, Value: cp,
+					Placeholder: l.T("details.cp_ph"), Required: &optional, MaxLength: cpInputLength},
 			},
 			discordgo.Label{
 				Label:       l.T("details.start"),
@@ -745,40 +745,40 @@ func startInput(at time.Time, zone *time.Location) string {
 	return at.In(zone).Format("02.01.2006 15:04")
 }
 
-// detailsSummary is the gear score, start and note of a draft or a post;
+// detailsSummary is the Combat Power, start and note of a draft or a post;
 // start is already written out.
-func detailsSummary(minGS, gameGS int, start, note string, l i18n.Lang) string {
-	gs := l.T("draft.gs_none")
-	if minGS > 0 {
-		gs = l.GS(minGS) + "+"
+func detailsSummary(minCP, gameCP int, start, note string, l i18n.Lang) string {
+	cp := l.T("draft.cp_none")
+	if minCP > 0 {
+		cp = l.CP(minCP) + "+"
 	}
-	if gameGS > 0 {
-		gs += l.T("draft.gs_game", l.GS(gameGS))
+	if gameCP > 0 {
+		cp += l.T("draft.cp_game", l.CP(gameCP))
 	}
-	return l.T("draft.summary", gs, start, orDefault(escape(truncate(note, 120)), l.T("draft.no_note")))
+	return l.T("draft.summary", cp, start, orDefault(escape(truncate(note, 120)), l.T("draft.no_note")))
 }
 
 // joinModal asks a player for their class, the role they fill with it, and
-// their gear score. Only combinations the post is looking for are offered,
+// their Combat Power. Only combinations the post is looking for are offered,
 // and the player's saved profile is filled in; those that would take a
 // place held for a role the party still needs say the role the player
 // switches to, or that they'd be a reserve. A player the leader invited
-// can bring any of them, and needs no gear score. reserve opens it for a
+// can bring any of them, and needs no Combat Power. reserve opens it for a
 // reserve's place.
 func (b *Bot) joinModal(p lfg.Post, prof lfg.Profile, invited, reserve bool, l i18n.Lang) modal {
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
-	gs := ""
-	if prof.GS > 0 {
-		gs = strconv.Itoa(prof.GS)
+	cp := ""
+	if prof.CP > 0 {
+		cp = strconv.Itoa(prof.CP)
 	}
-	required := p.MinGS > 0 && !invited
-	gsHelp := l.T(textFor("join.gs_optional", p.Rally))
+	required := p.MinCP > 0 && !invited
+	cpHelp := l.T(textFor("join.cp_optional", p.Rally))
 	if required {
-		gsHelp = l.T("join.gs_required", l.GS(p.MinGS))
+		cpHelp = l.T("join.cp_required", l.CP(p.MinCP))
 	}
 	looking, choiceHelp := p.LookingFor, l.T("join.looking", b.lookingForNames(p.LookingFor, l))
 	if invited {
-		looking, choiceHelp, gsHelp = []string{config.AnyID}, l.T("join.invited_choice"), l.T("join.invited_gs")
+		looking, choiceHelp, cpHelp = []string{config.AnyID}, l.T("join.invited_choice"), l.T("join.invited_cp")
 	}
 	reserve = reserve && !p.Rally
 	title, formID := l.T("join.title", dungeon.Name), customID(actJoinForm, p.ID)
@@ -811,10 +811,10 @@ func (b *Bot) joinModal(p lfg.Post, prof lfg.Profile, invited, reserve bool, l i
 					MinValues: 1, MaxValues: 1, Options: choices},
 			},
 			discordgo.Label{
-				Label:       l.T("join.gs"),
-				Description: gsHelp,
-				Component: discordgo.TextInput{CustomID: "gs", Style: discordgo.TextInputShort, Value: gs,
-					Placeholder: l.T("join.gs_ph"), Required: &required, MaxLength: 8},
+				Label:       l.T("join.cp"),
+				Description: cpHelp,
+				Component: discordgo.TextInput{CustomID: "cp", Style: discordgo.TextInputShort, Value: cp,
+					Placeholder: l.T("join.cp_ph"), Required: &required, MaxLength: cpInputLength},
 			},
 			charInput(prof.Char, l),
 		},
@@ -885,7 +885,7 @@ func (b *Bot) manageView(p lfg.Post, done string, invites []discordgo.MessageCom
 		Style: discordgo.DangerButton, Emoji: emoji("🗑️")}
 	copyButton := discordgo.Button{CustomID: customID(actCopy, p.ID), Label: l.T("manage.copy"),
 		Style: discordgo.SecondaryButton, Emoji: emoji("📋")}
-	comps := []discordgo.MessageComponent{text(head), text(detailsSummary(p.MinGS, 0, postStart(p, l), p.Note, l))}
+	comps := []discordgo.MessageComponent{text(head), text(detailsSummary(p.MinCP, 0, postStart(p, l), p.Note, l))}
 	if done != "" {
 		comps = append(comps, text(done))
 	}
@@ -1097,8 +1097,8 @@ func firstMode(d config.Dungeon) string {
 }
 
 // dungeonOptions describes each dungeon as "Expedition · 5 players ·
-// GS 700–2,600": its type from the config, then the party size and gear
-// score range in the reader's language. Abyss events have no party size.
+// CP 40,000–120,000": its type from the config, then the party size and
+// Combat Power range in the reader's language. Abyss events have no party size.
 func (b *Bot) dungeonOptions(dungeons []config.Dungeon, selected string, l i18n.Lang) []discordgo.SelectMenuOption {
 	opts := make([]discordgo.SelectMenuOption, 0, len(dungeons))
 	for _, d := range dungeons {
@@ -1109,8 +1109,8 @@ func (b *Bot) dungeonOptions(dungeons []config.Dungeon, selected string, l i18n.
 		if d.PartySize > 0 {
 			desc = append(desc, l.N(d.PartySize, "n.player"))
 		}
-		if gs := gsRange(d, l); gs != "" {
-			desc = append(desc, gs)
+		if cp := cpRange(d, l); cp != "" {
+			desc = append(desc, cp)
 		}
 		opts = append(opts, discordgo.SelectMenuOption{
 			Label: d.Name, Value: d.ID, Description: truncate(strings.Join(desc, " · "), 100),
@@ -1120,33 +1120,33 @@ func (b *Bot) dungeonOptions(dungeons []config.Dungeon, selected string, l i18n.
 	return opts
 }
 
-// gsRange is "GS 700–2,600" across a dungeon's modes.
-func gsRange(d config.Dungeon, l i18n.Lang) string {
+// cpRange is "CP 40,000–120,000" across a dungeon's modes.
+func cpRange(d config.Dungeon, l i18n.Lang) string {
 	lo, hi := 0, 0
 	for _, m := range d.Modes {
-		if m.GS == 0 {
+		if m.CP == 0 {
 			continue
 		}
-		if lo == 0 || m.GS < lo {
-			lo = m.GS
+		if lo == 0 || m.CP < lo {
+			lo = m.CP
 		}
-		hi = max(hi, m.GS)
+		hi = max(hi, m.CP)
 	}
 	switch {
 	case lo == 0:
 		return ""
 	case lo == hi:
-		return "GS " + l.GS(lo)
+		return "CP " + l.CP(lo)
 	}
-	return "GS " + l.GS(lo) + "–" + l.GS(hi)
+	return "CP " + l.CP(lo) + "–" + l.CP(hi)
 }
 
 func modeOptions(d config.Dungeon, selected string, l i18n.Lang) []discordgo.SelectMenuOption {
 	opts := make([]discordgo.SelectMenuOption, 0, len(d.Modes))
 	for _, m := range d.Modes {
 		var desc []string
-		if m.GS > 0 {
-			desc = append(desc, "GS "+l.GS(m.GS)+"+")
+		if m.CP > 0 {
+			desc = append(desc, "CP "+l.CP(m.CP)+"+")
 		}
 		if size := d.PartySizeFor(m.ID); size > 0 {
 			desc = append(desc, l.N(size, "n.player"))
@@ -1284,8 +1284,8 @@ func (b *Bot) playerOptions(p lfg.Post, players []lfg.Player, l i18n.Lang) []dis
 		if pl.UserID == p.LeaderID {
 			icon = b.game.LeaderEmoji
 		}
-		if pl.GS > 0 {
-			desc += " · GS " + l.GS(pl.GS)
+		if pl.CP > 0 {
+			desc += " · CP " + l.CP(pl.CP)
 		}
 		if pl.GuildName != "" {
 			desc += " · " + pl.GuildName
