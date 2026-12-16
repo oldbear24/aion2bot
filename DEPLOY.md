@@ -63,11 +63,13 @@ All settings are environment variables in `.env`:
 |---|---|---|
 | `DISCORD_TOKEN` | (required) | The bot's token |
 | `DEV_GUILD_ID` | empty | Register commands on this one test server only. Leave empty in production. |
-| `GAME_FILE` | `/app/game.json` | Dungeons, modes, GS requirements, roles and classes |
+| `GAME_FILE` | `/app/game.json` | Dungeons, modes, Combat Power requirements, roles and classes |
 | `DB_FILE` | `/data/aion2bot.db` | The SQLite database |
 
-To change dungeons or GS requirements without waiting for a release, put your own `game.json` next to `compose.yaml`
+To change dungeons or Combat Power requirements without waiting for a release, put your own `game.json` next to `compose.yaml`
 and uncomment the `./game.json:/app/game.json:ro` line in `compose.yaml`. A restart picks it up.
+Your own `game.json` replaces the released one, so new dungeons and classes have to be added to it by hand.
+Since Season 2 of the game, a mode's requirement is `cp` (Combat Power); the `gs` of older files is ignored.
 
 ## 4. Updating
 
@@ -76,7 +78,7 @@ docker compose pull && docker compose up -d
 ```
 
 The database is upgraded automatically on start. With `AION2BOT_VERSION` pinned, change it in `.env` first.
-To go back, set `AION2BOT_VERSION` to the previous version and run the same command. Upgrades only add to the database, so an older version still starts on it.
+To go back, set `AION2BOT_VERSION` to the previous version and run the same command. An older version still starts on an upgraded database. The gear scores that the Season 2 upgrade cleared don't come back, short of restoring a [backup](#5-backups).
 
 ## 5. Backups
 

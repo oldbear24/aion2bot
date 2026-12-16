@@ -45,7 +45,7 @@ type draft struct {
 	// least, the leader included. A form replaces it whole, so copies of a
 	// draft never share a changed map.
 	RoleNeeds map[string]int
-	MinGS     int
+	MinCP     int
 	Note      string
 	// StartAt is when the run starts, zero for "as soon as the party is
 	// full". StartInput is what the leader typed, to show it again.
@@ -146,7 +146,7 @@ func (b *Bot) selectMode(d *draft, modeID string) {
 }
 
 // applyMode keeps the missing count within the mode's party size. The
-// minimum gear score is left alone: it is optional and up to the leader.
+// minimum Combat Power is left alone: it is optional and up to the leader.
 func (b *Bot) applyMode(d *draft) {
 	d.Missing = min(d.Missing, b.draftMaxMissing(*d))
 }
@@ -158,11 +158,11 @@ func (b *Bot) draftMaxMissing(d draft) int {
 	return b.game.MaxMissing
 }
 
-// gameMinGS is the gear score the game itself requires for the draft's mode.
-func (b *Bot) gameMinGS(d draft) int {
+// gameMinCP is the Combat Power the game itself requires for the draft's mode.
+func (b *Bot) gameMinCP(d draft) int {
 	dungeon, _ := b.game.Dungeon(d.DungeonID)
 	m, _ := dungeon.Mode(d.ModeID)
-	return m.GS
+	return m.CP
 }
 
 // /lfg opens the create panel, in the leader's language, open to any
@@ -244,7 +244,7 @@ func (b *Bot) onDraft(i *discordgo.Interaction, field string, values []string, a
 	return b.update(i, b.draftPanel(d, l))
 }
 
-// onDraftDetails handles the gear score, time & note form. It was opened
+// onDraftDetails handles the Combat Power, time & note form. It was opened
 // from the panel, so the answer updates the panel in place.
 func (b *Bot) onDraftDetails(i *discordgo.Interaction, abyss bool) error {
 	userID, _ := interactionUser(i)
@@ -260,10 +260,10 @@ func (b *Bot) onDraftDetails(i *discordgo.Interaction, abyss bool) error {
 		d.Server = cleanChar(first(values["server"]))
 	}
 
-	if gs, err := parseGS(first(values["gs"])); err != nil {
-		d.Problem = "draft.bad_gs"
+	if cp, err := parseCP(first(values["cp"])); err != nil {
+		d.Problem = "draft.bad_cp"
 	} else {
-		d.MinGS = gs
+		d.MinCP = cp
 	}
 
 	now := time.Now()
@@ -348,12 +348,12 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 		LeaderChar:  prof.Char,
 		LeaderClass: d.Class,
 		LeaderRole:  d.Role,
-		LeaderGS:    prof.GS,
+		LeaderCP:    prof.CP,
 		GuildID:     i.GuildID,
 		GuildName:   b.guildName(i.GuildID),
 		DungeonID:   d.DungeonID,
 		ModeID:      d.ModeID,
-		MinGS:       d.MinGS,
+		MinCP:       d.MinCP,
 		LookingFor:  d.LookingFor,
 		Missing:     missing,
 		Rally:       d.Abyss,
@@ -397,29 +397,36 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 	return err
 }
 
-// parseGS accepts "3000", "3,000", "3 000", "3.2k" and the Czech "3,2k".
-// Empty means no requirement.
-func parseGS(s string) (int, error) {
+// maxCP is the highest Combat Power the forms take, well above what
+// characters reach.
+const maxCP = 9_999_999
+
+// cpInputLength fits maxCP typed with separators and a plus.
+const cpInputLength = 12
+
+// parseCP accepts "180000", "180,000", "180 000", "187.5k" and the Czech
+// "187,5k". Empty means no requirement.
+func parseCP(s string) (int, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.NewReplacer(" ", "", nbsp, "", "+", "", "gs", "").Replace(s)
+	s = strings.NewReplacer(" ", "", nbsp, "", "+", "", "cp", "").Replace(s)
 	if s == "" {
 		return 0, nil
 	}
 	if k, ok := strings.CutSuffix(s, "k"); ok {
 		f, err := strconv.ParseFloat(strings.ReplaceAll(k, ",", "."), 64)
-		if err != nil || f < 0 || f > 100 {
-			return 0, errors.New("invalid gear score")
+		if err != nil || f < 0 || f > maxCP/1000 {
+			return 0, errors.New("invalid combat power")
 		}
 		return int(f*1000 + 0.5), nil
 	}
 	n, err := strconv.Atoi(strings.NewReplacer(",", "", ".", "").Replace(s))
-	if err != nil || n < 0 || n > 99999 {
-		return 0, errors.New("invalid gear score")
+	if err != nil || n < 0 || n > maxCP {
+		return 0, errors.New("invalid combat power")
 	}
 	return n, nil
 }
 
-// nbsp is the thousands separator Czech gear scores are written with.
+// nbsp is the thousands separator Czech numbers are written with.
 var nbsp = string(rune(0xA0))
 
 // tooManyRuns lists the leader's open posts with a Manage button for each,

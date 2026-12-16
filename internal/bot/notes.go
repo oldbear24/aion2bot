@@ -123,12 +123,12 @@ func (b *Bot) changesNote(before, after lfg.Post, guildID string, l i18n.Lang) d
 	if !before.StartAt.Equal(after.StartAt) {
 		lines = append(lines, l.T("card.start")+postStart(after, l))
 	}
-	if before.MinGS != after.MinGS {
-		gs := l.T("thread.gs_none")
-		if after.MinGS > 0 {
-			gs = l.GS(after.MinGS) + "+"
+	if before.MinCP != after.MinCP {
+		cp := l.T("thread.cp_none")
+		if after.MinCP > 0 {
+			cp = l.CP(after.MinCP) + "+"
 		}
-		lines = append(lines, l.T("thread.gs", gs))
+		lines = append(lines, l.T("thread.cp", cp))
 	}
 	if before.Note != after.Note {
 		lines = append(lines, l.T("thread.note", orDefault(escape(after.Note), l.T("draft.no_note"))))

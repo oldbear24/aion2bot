@@ -230,7 +230,7 @@ func TestReserveAndRoleNeedsFlow(t *testing.T) {
 		t.Helper()
 		b.onInteraction(nil, interaction(t, discordgo.InteractionModalSubmit, userID, fmt.Sprintf(`{"custom_id":%q,"components":[
 			{"type":18,"component":{"type":3,"custom_id":"choice","values":[%q]}},
-			{"type":18,"component":{"type":4,"custom_id":"gs","value":"3100"}}]}`, form, choice)))
+			{"type":18,"component":{"type":4,"custom_id":"cp","value":"3100"}}]}`, form, choice)))
 		b.syncWG.Wait()
 	}
 	need := func(userID, tanks, healers string) {

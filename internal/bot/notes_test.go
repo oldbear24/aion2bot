@@ -66,7 +66,7 @@ func notePost() (lfg.Post, lfg.Player) {
 		StartAt: start, LookingFor: []string{"tank", "dps"},
 		Accepted: []lfg.Player{{UserID: "T", Name: "Tom", ClassID: "templar", RoleID: "tank", GuildID: "g1"}},
 	}
-	bob := lfg.Player{UserID: "B", Name: "Bob", ClassID: "sorcerer", RoleID: "dps", GS: 2500, GuildID: "g2", GuildName: "Two", Char: "Bobby"}
+	bob := lfg.Player{UserID: "B", Name: "Bob", ClassID: "sorcerer", RoleID: "dps", CP: 2500, GuildID: "g2", GuildName: "Two", Char: "Bobby"}
 	return p, bob
 }
 
@@ -77,7 +77,7 @@ func TestThreadNotes(t *testing.T) {
 		// The leader is linked, and so pinged, on their own server; Bob
 		// shows by name there, since he isn't a member.
 		texts, buttons := noteParts(t, b.joinNote(p, bob, false, "g1", l))
-		for _, want := range []string{"### ✋", "<@L>", "**Bob**", "`Bobby`", "GS " + l.GS(2500), "*Two*"} {
+		for _, want := range []string{"### ✋", "<@L>", "**Bob**", "`Bobby`", "CP " + l.CP(2500), "*Two*"} {
 			if !strings.Contains(texts, want) {
 				t.Errorf("%s join note misses %q:\n%s", l, want, texts)
 			}
@@ -137,9 +137,9 @@ func TestThreadNotes(t *testing.T) {
 		}
 
 		after := p
-		after.MinGS, after.Note = 2600, "bring *food*"
+		after.MinCP, after.Note = 2600, "bring *food*"
 		texts, _ = noteParts(t, b.changesNote(p, after, "g1", l))
-		if !strings.Contains(texts, "### ✏️") || !strings.Contains(texts, l.GS(2600)+"+") || !strings.Contains(texts, `bring \*food\*`) ||
+		if !strings.Contains(texts, "### ✏️") || !strings.Contains(texts, l.CP(2600)+"+") || !strings.Contains(texts, `bring \*food\*`) ||
 			strings.Contains(texts, l.T("card.start")) {
 			t.Errorf("%s changes note shows only what changed:\n%s", l, texts)
 		}

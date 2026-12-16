@@ -38,10 +38,11 @@ var (
 	anyCustom    = regexp.MustCompile(`<a?:\w+:\d+>`)
 	iconHashPart = regexp.MustCompile(`_[0-9a-f]{6}$`)
 	// What memberLine writes: the colour of their role and the leader's crown,
-	// a mention or a name, then the character, class, gear score and home
-	// server, each if there is one.
+	// a mention or a name, then the character, class, Combat Power and home
+	// server, each if there is one. Cards from before Season 2 have a gear
+	// score (GS) instead, which says nothing about the Combat Power.
 	cardMember = regexp.MustCompile("^(?:(\\S+) )?(?:(\\S+) )?(?:<@(\\d+)>|\\*\\*(.+?)\\*\\*)" +
-		"(?: · `([^`]*)`)?(?: — (.+?))?(?: · GS ([\\d,.\\x{a0} ]+))?(?: · \\*(.+)\\*)?$")
+		"(?: · `([^`]*)`)?(?: — (.+?))?(?: · (?:GS [\\d,.\\x{a0} ]+|CP ([\\d,.\\x{a0} ]+)))?(?: · \\*(.+)\\*)?$")
 	// One role of what roleNeedsLine writes: "🟩 Healer 1/2".
 	cardNeed = regexp.MustCompile(`^(.+) \d+/(\d+)$`)
 )
@@ -251,8 +252,9 @@ func (b *Bot) readHeading(heading string, r *cardRead) bool {
 	return true
 }
 
-// readDifficulty reads "**Conquest [Hard]** · GS 2,500+ · ☀️ Elyos · Siel
+// readDifficulty reads "**Conquest [Hard]** · CP 120,000+ · ☀️ Elyos · Siel
 // server", of which any part may be missing. Only the mode can have " · " in it.
+// The "GS 2,600+" of a card from before Season 2 is left out.
 func (b *Bot) readDifficulty(line string, d config.Dungeon, p *lfg.Post) {
 	if rest, ok := strings.CutPrefix(line, "**"); ok {
 		name, after, _ := strings.Cut(rest, "**")
@@ -264,8 +266,8 @@ func (b *Bot) readDifficulty(line string, d config.Dungeon, p *lfg.Post) {
 		line = strings.TrimPrefix(after, " · ")
 	}
 	for _, part := range strings.Split(line, " · ") {
-		if gs, ok := strings.CutPrefix(part, "GS "); ok {
-			p.MinGS, _ = parseGS(gs)
+		if cp, ok := strings.CutPrefix(part, "CP "); ok {
+			p.MinCP, _ = parseCP(cp)
 			continue
 		}
 		for _, f := range b.game.Factions {
@@ -418,7 +420,7 @@ func (b *Bot) readMember(line string) (pl lfg.Player, leader, ok bool) {
 			}
 		}
 	}
-	pl.GS, _ = parseGS(m[7])
+	pl.CP, _ = parseCP(m[7])
 	return pl, leader, true
 }
 
@@ -537,7 +539,7 @@ func (b *Bot) findByName(name string, guildIDs []string) (string, []string) {
 func (b *Bot) restoredPost(r cardRead, messageID, guildID string, now time.Time) (lfg.Post, []string) {
 	p := r.post
 	p.LeaderID, p.LeaderName, p.LeaderChar = r.leader.UserID, r.leader.Name, r.leader.Char
-	p.LeaderClass, p.LeaderRole, p.LeaderGS = r.leader.ClassID, r.leader.RoleID, r.leader.GS
+	p.LeaderClass, p.LeaderRole, p.LeaderCP = r.leader.ClassID, r.leader.RoleID, r.leader.CP
 	p.GuildID, p.GuildName = r.leader.GuildID, r.leader.GuildName
 	if p.GuildID == "" {
 		p.GuildID, p.GuildName = guildID, b.guildName(guildID)

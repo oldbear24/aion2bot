@@ -317,8 +317,8 @@ func (b *Bot) blockedFrom(p lfg.Post, userID, guildID string) bool {
 	return b.store.Blocked(userID, guildID) || b.store.Blocked(userID, p.GuildID)
 }
 
-// onJoinSubmit adds the player once they sent their role, class, gear
-// score and character name: on the list for the leader, or as a reserve
+// onJoinSubmit adds the player once they sent their role, class,
+// Combat Power and character name: on the list for the leader, or as a reserve
 // when they asked to be one, the party is full or their role is at its
 // limit. A player the leader invited goes straight into the party.
 func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bool) error {
@@ -326,7 +326,7 @@ func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bo
 	l := lang(i)
 	values := modalValues(i.ModalSubmitData().Components)
 	classID, roleID, _ := strings.Cut(first(values["choice"]), "|")
-	gs, gsErr := parseGS(first(values["gs"]))
+	cp, cpErr := parseCP(first(values["cp"]))
 
 	// The form asks for the faction and game server only when the profile
 	// doesn't fit; otherwise the profile's count.
@@ -348,15 +348,15 @@ func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bo
 		return b.reply(i, notice(colorClosed, l.T("blocked.join")))
 	case !b.game.Fits(joinLooking(p, userID), classID, roleID):
 		return b.reply(i, notice(colorClosed, l.T("join.class_gone")))
-	case gsErr != nil:
-		return b.reply(i, notice(colorClosed, l.T("join.bad_gs")))
+	case cpErr != nil:
+		return b.reply(i, notice(colorClosed, l.T("join.bad_cp")))
 	case p.Faction != "" && faction != "" && faction != p.Faction:
 		return b.reply(i, notice(colorClosed, l.T("join.wrong_faction", b.factionTag(p.Faction), b.factionTag(faction))))
 	case !sideFits(p, faction, server):
 		return b.reply(i, notice(colorClosed, l.T("join.wrong_server", escape(p.Server), escape(server))))
 	}
 
-	pl := lfg.Player{UserID: userID, Name: name, ClassID: classID, RoleID: roleID, GS: gs,
+	pl := lfg.Player{UserID: userID, Name: name, ClassID: classID, RoleID: roleID, CP: cp,
 		GuildID: guildID, GuildName: b.guildName(guildID), Char: cleanChar(first(values["char"]))}
 	var pingLeader bool
 	// Why a player who didn't ask to be a reserve became one, or switched
@@ -391,8 +391,8 @@ func (b *Bot) onJoinSubmit(i *discordgo.Interaction, postID string, asReserve bo
 	switch {
 	case errors.Is(err, errChoiceGone):
 		return b.reply(i, notice(colorClosed, l.T("join.class_gone")))
-	case errors.Is(err, lfg.ErrGearScore):
-		return b.reply(i, notice(colorClosed, l.T("join.gs_low", l.GS(p.MinGS), l.GS(gs))))
+	case errors.Is(err, lfg.ErrCombatPower):
+		return b.reply(i, notice(colorClosed, l.T("join.cp_low", l.CP(p.MinCP), l.CP(cp))))
 	}
 	if err != nil {
 		return b.reply(i, notice(colorClosed, errorText(err, l)))
@@ -669,7 +669,7 @@ func leaderCharLine(p lfg.Post, l i18n.Lang) string {
 	return "\n" + l.T("ping.leader_char", charTag(p.LeaderChar))
 }
 
-// onEditSubmit applies a new gear score, start and note from the form on
+// onEditSubmit applies a new Combat Power, start and note from the form on
 // the manage panel, and redraws the panel. The threads hear what changed.
 func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 	userID, _ := interactionUser(i)
@@ -682,9 +682,9 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 		return b.reply(i, notice(colorClosed, l.T("manage.only_leader")))
 	}
 	values := modalValues(i.ModalSubmitData().Components)
-	gs, err := parseGS(first(values["gs"]))
+	cp, err := parseCP(first(values["cp"]))
 	if err != nil {
-		return b.reply(i, notice(colorClosed, l.T("draft.bad_gs")))
+		return b.reply(i, notice(colorClosed, l.T("draft.bad_cp")))
 	}
 	// The form shows the current start; left as it was, it stays even once
 	// it has passed.
@@ -710,7 +710,7 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 				return err
 			}
 		}
-		return p.SetDetails(gs, startAt, note, b.game.PostTTL(), now)
+		return p.SetDetails(cp, startAt, note, b.game.PostTTL(), now)
 	})
 	if err != nil {
 		return b.reply(i, notice(colorClosed, errorText(err, l)))
@@ -728,7 +728,7 @@ func (b *Bot) onEditSubmit(i *discordgo.Interaction, postID string) error {
 // announceChanges tells the existing threads what the leader changed,
 // without pinging anyone.
 func (b *Bot) announceChanges(before, after lfg.Post) {
-	if before.StartAt.Equal(after.StartAt) && before.MinGS == after.MinGS && before.Note == after.Note &&
+	if before.StartAt.Equal(after.StartAt) && before.MinCP == after.MinCP && before.Note == after.Note &&
 		slices.Equal(before.LookingFor, after.LookingFor) && before.Faction == after.Faction && before.Server == after.Server &&
 		maps.Equal(before.RoleNeeds, after.RoleNeeds) {
 		return
@@ -993,8 +993,8 @@ func manageRow(postID string, l i18n.Lang) discordgo.ActionsRow {
 // class and home server.
 func (b *Bot) playerLine(p lfg.Post, pl lfg.Player, l i18n.Lang) string {
 	s := l.T("player.as", escape(pl.Name)+charSuffix(pl.Char), pl.UserID, b.bringing(p, pl))
-	if pl.GS > 0 {
-		s += " (GS " + l.GS(pl.GS) + ")"
+	if pl.CP > 0 {
+		s += " (CP " + l.CP(pl.CP) + ")"
 	}
 	if pl.GuildName != "" {
 		s += l.T("player.from", escape(pl.GuildName))

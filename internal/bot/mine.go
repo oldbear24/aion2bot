@@ -83,7 +83,7 @@ func (b *Bot) minePanel(posts []lfg.Post, userID, guildID string, l i18n.Lang) d
 func (b *Bot) mineEntry(p lfg.Post, guildID, standing string, button discordgo.Button, l i18n.Lang) discordgo.MessageComponent {
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 	s := "**" + strings.TrimSpace(dungeon.Emoji+" "+dungeon.Name) + "**"
-	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinGS, l), b.sideLine(p, l)); line != "" {
+	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinCP, l), b.sideLine(p, l)); line != "" {
 		s += " · " + line
 	}
 	s += "\n" + standing + "\n🕒 " + postStart(p, l) + " · " + b.game.LeaderEmoji + " " + escape(truncate(p.LeaderName, 32))

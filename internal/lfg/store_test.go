@@ -124,9 +124,9 @@ func TestStorePostsRoundTrip(t *testing.T) {
 
 	// Players keep their order, their state and their characters.
 	p, err = s.UpdatePost(p.ID, func(p *Post) error {
-		p.LeaderChar, p.LeaderClass, p.LeaderRole, p.LeaderGS = "Lea", "templar", "tank", 3100
+		p.LeaderChar, p.LeaderClass, p.LeaderRole, p.LeaderCP = "Lea", "templar", "tank", 3100
 		for _, id := range []string{"a", "b", "c"} {
-			if err := p.AddApplicant(Player{UserID: id, ClassID: "cleric", RoleID: "healer", GS: 3000, GuildID: "g1", Char: "Char" + id}, nil); err != nil {
+			if err := p.AddApplicant(Player{UserID: id, ClassID: "cleric", RoleID: "healer", CP: 3000, GuildID: "g1", Char: "Char" + id}, nil); err != nil {
 				return err
 			}
 		}
@@ -161,13 +161,13 @@ func TestStorePostsRoundTrip(t *testing.T) {
 		t.Fatalf("the card's thread was lost: %+v", got.Messages[0])
 	case len(got.Accepted) != 1 || got.Accepted[0].UserID != "b" || got.Missing != 0:
 		t.Fatalf("accepted %v missing %d", got.Accepted, got.Missing)
-	case len(got.Applicants) != 2 || got.Applicants[0].UserID != "a" || got.Applicants[1].GS != 3000 || got.Applicants[1].Char != "Charc":
+	case len(got.Applicants) != 2 || got.Applicants[0].UserID != "a" || got.Applicants[1].CP != 3000 || got.Applicants[1].Char != "Charc":
 		t.Fatalf("applicants %v", got.Applicants)
 	case len(got.Reserves) != 1 || got.Reserves[0].UserID != "d":
 		t.Fatalf("reserves %v", got.Reserves)
 	case got.LeaderChar != "Lea" || got.FilledAt.UnixMilli() != p.FilledAt.UnixMilli() || got.FilledAt.IsZero():
 		t.Fatalf("leader character %q, filled %v", got.LeaderChar, got.FilledAt)
-	case got.Leader() != (Player{UserID: p.LeaderID, Name: p.LeaderName, ClassID: "templar", RoleID: "tank", GS: 3100,
+	case got.Leader() != (Player{UserID: p.LeaderID, Name: p.LeaderName, ClassID: "templar", RoleID: "tank", CP: 3100,
 		GuildID: p.GuildID, GuildName: p.GuildName, Char: "Lea"}):
 		t.Fatalf("leader %+v", got.Leader())
 	case !slices.Equal(got.LookingFor, []string{"tank", "cleric"}) || !slices.Equal(got.Pinged, []string{"b"}):
@@ -546,7 +546,7 @@ func TestProfiles(t *testing.T) {
 	if _, ok := s.Profile("u1"); ok {
 		t.Fatal("profile before saving")
 	}
-	want := Profile{UserID: "u1", ClassID: "gladiator", RoleID: "tank", GS: 2900, TimeZone: "Europe/Prague", Char: "Lea", SkipReminders: true,
+	want := Profile{UserID: "u1", ClassID: "gladiator", RoleID: "tank", CP: 2900, TimeZone: "Europe/Prague", Char: "Lea", SkipReminders: true,
 		Faction: "elyos", Server: "Siel", ByDM: true}
 	if err := s.SetProfile(want); err != nil {
 		t.Fatal(err)
@@ -558,7 +558,7 @@ func TestProfiles(t *testing.T) {
 
 func TestOlderPostsTakeTheLeaderFromTheProfile(t *testing.T) {
 	s, path := openTestStore(t)
-	s.SetProfile(Profile{UserID: "leader", ClassID: "templar", RoleID: "tank", GS: 3100})
+	s.SetProfile(Profile{UserID: "leader", ClassID: "templar", RoleID: "tank", CP: 3100})
 	old, err := s.CreatePost(newPost(2), 9)
 	if err != nil {
 		t.Fatal(err)
@@ -583,7 +583,7 @@ func TestOlderPostsTakeTheLeaderFromTheProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if got, _ := reopened.Post(old.ID); got.LeaderClass != "templar" || got.LeaderRole != "tank" || got.LeaderGS != 3100 {
+	if got, _ := reopened.Post(old.ID); got.LeaderClass != "templar" || got.LeaderRole != "tank" || got.LeaderCP != 3100 {
 		t.Errorf("older post's leader: %+v", got.Leader())
 	}
 	if got, _ := reopened.Post(picked.ID); got.LeaderClass != "cleric" || got.LeaderRole != "healer" {

@@ -8,7 +8,7 @@ For Abyss events and invasions, `/lfg-abyss` posts an open rally that players jo
 It uses Discord's new components:
 
 - **Components V2 messages** (Container, Section, Text Display, Separator): the `/lfg` panel, the post card, the manage panel.
-- **Modals with select menus** (Label component): the join form, `/profile`, the gear score, time & note form, and the form that copies a run to a new date.
+- **Modals with select menus** (Label component): the join form, `/profile`, the Combat Power, time & note form, and the form that copies a run to a new date.
 - **User select**: the member picker the leader invites players with, in **Manage**.
 
 ## How it works
@@ -22,13 +22,13 @@ It uses Discord's new components:
    - **Looking for**: roles (🟦 Tank, 🟥 DPS, 🟩 Healer), specific classes, *Any class*, or a mix.
    - **Missing players**: limited by the mode's party size.
    - **You play**: the leader's role and class, filled in from `/profile`. The leader is listed in the party on the post,
-     with their profile's character name and GS. The party is sorted by role: tanks, then DPS, then healers (the order of `roles` in `game.json`).
+     with their profile's character name and CP. The party is sorted by role: tanks, then DPS, then healers (the order of `roles` in `game.json`).
    - **Faction** (optional): *Any faction*, the default, or Elyos or Asmodian. With a faction, only its players
      can join, and the card shows it next to the difficulty; with *Any faction*, players of both can.
    - **Roles needed** (👥, optional): how many tanks, healers and DPS the party needs at least, the leader included, each up to the party's size or *No minimum*.
      They can't take more players than are missing. The card shows how they stand, like `Needed: 🟦 Tank 1/1 · 🟩 Healer 1/2`.
      Each player counts as the role they show as, so a Chanter healing beside a Cleric counts as DPS. Rallies have none.
-   - **Gear score, time & note** (all optional). The game's GS requirement for the mode is shown as a hint.
+   - **Combat Power, time & note** (all optional). The game's Combat Power (CP) requirement for the mode is shown as a hint.
      The start is typed like `21.09.2026 10:15`, `21.9. 10:15` or just `10:15` (the next 10:15), in the leader's time zone.
      On the post it becomes a Discord timestamp, so every player sees it in their own local time with a countdown.
      A run planned for later expires `post_ttl_hours` after its start, not after it was posted.
@@ -36,29 +36,29 @@ It uses Discord's new components:
    A player can have up to `max_runs_per_leader` open runs at once.
    **Abyss events and invasions.** `/lfg-abyss` opens the same panel for a **rally**: the Abyss event (Artifact Siege, Abyss Boss, Dimensional Invasion,
    Rift Invasion, Abyss Farm) and its zone, who you need (*Any class* until you pick otherwise), the **group size** counting you
-   (5 to 100 players, or *No limit*), what you play, your faction (a rally always needs one), and the gear score, time & note. Without a start time, the rally gathers right away.
+   (5 to 100 players, or *No limit*), what you play, your faction (a rally always needs one), and the Combat Power, time & note. Without a start time, the rally gathers right away.
    - The same form takes the rally's **game server** (from `/profile`, optional). The Abyss pairs each server with one of the other faction,
      so a rally with a server only takes players from it. Names are compared ignoring case and spaces, as players type them.
    - Players **join straight in**, with no one to accept them: the card counts who's going (`👥 12 going (12/20)`) and lists them by role.
      The leader is pinged once, for the first player, like on any run.
    - Once a rally with a size is full, new players join as reserves and move up in the order they came, whatever their role,
      when a spot opens or the leader raises the size.
-   - **Manage** removes players (the latest 25 to join, in a bigger rally), changes the group size, the faction, the gear score, start and note,
+   - **Manage** removes players (the latest 25 to join, in a bigger rally), changes the group size, the faction, the Combat Power, start and note,
      or the event (🗺️, among the Abyss events only), and closes, deletes or reopens the post.
    - The reminder before a planned start mentions everyone in the rally by name, 50 to a message, as the roster on a big rally can't list them all.
    - Rallies count towards `max_runs_per_leader`, show up in `/lfg-find`, `/lfg-notify` and `/lfg-stats`, and get a thread like any run.
-4. **Find.** Players watch the LFG channel, or run `/lfg-find`: it lists the open runs on the linked servers that their class, gear score,
+4. **Find.** Players watch the LFG channel, or run `/lfg-find`: it lists the open runs on the linked servers that their class, Combat Power,
    faction and game server from `/profile` fit, soonest start first, with a menu to join one. `/lfg-notify` sends them a DM with a link when a new post fits:
-   they pick the dungeons and what they play (one or more role and class pairs), and runs their profile's GS, faction or server don't fit are skipped.
+   they pick the dungeons and what they play (one or more role and class pairs), and runs their profile's CP, faction or server don't fit are skipped.
    Alerts count posts that reach the server they were set up on.
    `/lfg-mine` lists a player's own runs: those they lead (with **Manage**), those they're invited to (with **Join**), those they're on, waiting for the leader or a reserve on (with **Leave**),
    and those they led that ended in the last 24 hours, which they can still reopen or copy.
-5. **Join.** Players click **Join**, pick their role and class (only combinations the post asks for) and enter their gear score and in-game character name.
+5. **Join.** Players click **Join**, pick their role and class (only combinations the post asks for) and enter their Combat Power and in-game character name.
    The form also asks for their faction, and for a rally's game server, when their profile doesn't already fit: on an alt, or before they saved them.
    A player of another faction, or from another server for a rally, can't join.
    `/profile` is a private panel: menus for the main role and class, the faction, the time zone, reminders and where the player is pinged (in the thread or by DM), saved as soon as they're picked,
-   and a form for the character name, game server and GS. It fills in the join form; the GS, character, faction and server also follow every join.
-   A character name or GS saved there also shows on the open runs the player leads or is on with that character (or with none named):
+   and a form for the character name, game server and CP. It fills in the join form; the CP, character, faction and server also follow every join.
+   A character name or CP saved there also shows on the open runs the player leads or is on with that character (or with none named):
    a new name counts as the character renamed, unless they're already on a run as that name, which means they switched to it, so their alt's entries stay.
    The time zone is for typed start times. Until the player picks one, it's guessed from their Discord language (Czech → Prague time).
    The character name shows on the post and in Manage, so the leader knows whom to invite; accepted players see the leader's.
@@ -71,7 +71,7 @@ It uses Discord's new components:
      (a Cleric or Chanter who picked DPS heals, a Templar or Gladiator tanks), and hears so. Anyone else joins as a reserve, invited or not,
      and hears why. The join form marks those choices (*You'd join as Healer, which the party needs*, or *Places left are for Healer — you'd be a reserve*),
      and `/lfg-find` says the same. A reserve keeps the role they picked. While places are free, everyone joins as they picked.
-6. **Manage.** The leader clicks **Manage** on any copy of the post to accept or decline players and reserves, change the gear score, start time and note (✏️),
+6. **Manage.** The leader clicks **Manage** on any copy of the post to accept or decline players and reserves, change the Combat Power, start time and note (✏️),
    adjust the missing count when someone joins outside the bot, **Close** the post, or **Delete** it from every server right away.
    A changed start moves the expiry with it, and the threads get a note of what changed.
    - **Looking for** changes the roles and classes the post asks for, without reposting. Players already on it stay; the threads get a note.
@@ -92,7 +92,7 @@ It uses Discord's new components:
    - **Copy to a new date** (📋) posts the run again for another start, open or ended, typically the same time next week: the form offers the start a week later,
      at the same time of day in the leader's time zone (or empty for a run without a start), and the note. Its menu picks who comes along:
      **everyone on it** (the party, the players waiting and the reserves, each in their place), **only the party**, or **nobody**, which opens the party's slots again.
-     The copy is a new post on every linked server, with the same dungeon, difficulty, gear score, faction, game server, size and whom it's looking for;
+     The copy is a new post on every linked server, with the same dungeon, difficulty, Combat Power, faction, game server, size and whom it's looking for;
      the old post stays as it is. Everyone who comes along is pinged in the thread under the copy, on the server they joined from (50 to a message),
      or gets a DM where that thread can't be reached, with a **Leave** button for those who can't make it. The party counts as pinged for the copy;
      the players waiting and the reserves are pinged again once they get into the party. Players blocked on the server they joined from, or on the post's,
@@ -100,7 +100,7 @@ It uses Discord's new components:
      It counts towards `max_runs_per_leader` like any run.
    - **Invite players** (📨) with the member picker, up to 10 at once and 25 open invitations: each gets a DM with a **Join** button, whatever they picked
      in `/profile`, is pinged in the thread under the post on the server they were invited on, and is added to the threads on every linked server they're a member of. Once they join, from there, the card, `/lfg-find` or `/lfg-mine`, they're in the party
-     straight away while it has room, with any role and class and whatever the post asks for gear score; once it's full, they join as reserves.
+     straight away while it has room, with any role and class and whatever the post asks for Combat Power; once it's full, they join as reserves.
      Their faction, a rally's game server and blocks still count. The leader is pinged for the first player as usual, and sees the open invitations
      in **Manage**, where they can withdraw them. The picker offers the members of the server **Manage** was opened on; players elsewhere can still join from the card.
 7. **Threads.** Each copy of a post gets a thread on its server as soon as it goes up, so anyone can ask the leader about the run, and the bot keeps them alike:
@@ -214,11 +214,11 @@ and creates a GitHub release. CI tests every push and pull request. Details are 
 |---|---|---|
 | `/lfg` | everyone | Opens the panel to post a run to all linked servers |
 | `/lfg-abyss` | everyone | Opens the panel to gather players for an Abyss event or invasion: an open rally, with or without a size limit |
-| `/lfg-find [dungeon]` | everyone | Lists the open runs (dungeons and Abyss rallies) you can join with your class and gear score, with a menu to join one |
+| `/lfg-find [dungeon]` | everyone | Lists the open runs (dungeons and Abyss rallies) you can join with your class and Combat Power, with a menu to join one |
 | `/lfg-notify` | everyone | Sets up a DM for new runs: the dungeons you want and what you play |
 | `/lfg-mine` | everyone | Lists the runs you lead or joined, with **Manage** and **Leave**, the runs you're invited to, with **Join**, and your ended runs you can still reopen or copy, only to you |
 | `/lfg-stats [days]` | everyone | Shows runs posted and filled, the most popular dungeons and the busiest servers of the network |
-| `/profile` | everyone | Shows and changes your main role, class, faction, character name, game server, gear score, time zone, whether you want reminders, and whether you're pinged in the thread or by DM |
+| `/profile` | everyone | Shows and changes your main role, class, faction, character name, game server, Combat Power, time zone, whether you want reminders, and whether you're pinged in the thread or by DM |
 | `/help` | everyone | Shows how to use the bot, only to you (members with Manage Server also see the admin commands) |
 | `/legend` | everyone | Explains the icons on posts: roles, every class and the roles it fills, the leader's crown and the party lists, only to you |
 | `/help-public` | Manage Messages | Posts the player guide (without the admin commands) in the channel for everyone (permission adjustable in Server Settings → Integrations) |
@@ -245,10 +245,10 @@ and creates a GitHub release. CI tests every push and pull request. Details are 
     { "id": "krao-cave", "name": "Krao Cave", "emoji": "🗺️",
       "party_size": 5,                          // caps "missing players" at 4
       "image": "https://…/krao.png",            // optional thumbnail on the post
-      "description": "Expedition",  // shown in the menu; party size and GS range are added in the reader's language
+      "description": "Expedition",  // shown in the menu; party size and CP range are added in the reader's language
       "modes": [                                // difficulties, easiest first
-        { "id": "exploration", "name": "Exploration", "gs": 200 },
-        { "id": "conquest-hard", "name": "Conquest [Hard]", "gs": 2600 }
+        { "id": "conquest", "name": "Conquest", "cp": 40000 },   // the Combat Power the game asks for, optional
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
         // a mode can set its own "party_size" if it differs from the dungeon's
       ] }
   ],
@@ -273,23 +273,25 @@ and creates a GitHub release. CI tests every push and pull request. Details are 
 }
 ```
 
-The list covers what is live on the **global** version as of 31 October 2026:
-- **Expedition (5 players):** Krao Cave, Draupnir, Urugugu Canyon, Fire Temple, Vakron Sky Island, Ferocious Horn Den. Exploration / Conquest, plus Conquest [Hard] on Krao Cave and Draupnir (GS 2,600) and on Urugugu Canyon and Vakron Sky Island (GS 2,700, since 28 October).
-- **Transcendence (5 players):** Deus Research Base, Shattered Arkanis. Stages 1–4.
-- **Subjugation (4 players):** Dredgion Depot. Easy / Normal / Hard.
-- **Sanctuary raid (10 players):** Abyssal Forge: Ludra. Normal (GS 2,800) / Hard (GS 3,000), both open from 4 November, and Easy (GS 2,800).
-- **Event Sanctuary (10 players):** Corroded Decontamination Facility, final boss Bargott. One Event mode (GS 2,100) with normalized stats, from 25 November to the maintenance on 16 December.
+The list covers Season 2 of the **global** version, as of 16 December 2026. Since then the game checks **Combat Power** (CP) instead of item level
+before it lets a party in, and `cp` is what it asks for each mode, shown as a hint. A mode without `cp` asks for none, or for one that isn't confirmed yet. The numbers come from the official patch notes and Season 2 preview.
+- **Expedition (5 players):** Cradle of Nihility and, from 23 December, Dying Dramata's Nest: Conquest (CP 180,000) / Conquest [Hard] (CP 220,000).
+  Krao Cave, Draupnir, Urugugu Canyon, Fire Temple, Vakron Sky Island, Ferocious Horn Den: Exploration / Conquest (up to CP 80,000) / Conquest [Hard] (CP 120,000).
+- **Transcendence (5 players):** Submerged Life Temple, Stages 1–3 (CP 180,000 / 210,000 / 240,000; the preview has Stage 3 opening later than the rest). Deus Research Base, Shattered Arkanis, Stages 1–2 (CP 60,000 / 100,000).
+- **Subjugation (4 players):** Dredgion Depot. Easy / Normal / Hard. Its CP isn't in the official notes, so it's left out.
+- **Sanctuary raid (10 players):** Abyssal Forge: Ludra. Normal / Hard / Easy. It checks CP too, but how much isn't in the official notes either.
 
-Content only in the client files (Chalice of Muspel, other hard modes) is left out; add it when it opens on global.
+Content that isn't open yet and whose CP may still change is left out; add it when it opens on global. The Season 2 preview plans Hall of Illusion for 13 January, Azure Breath Island for 20 January,
+the Chalice of Muspel raid (10 players) for 27 January and Mirror of Scarlet Desire for 3 February 2027. The Corroded Decontamination Facility event raid ended on 16 December.
 
 The Abyss events are Artifact Siege and Abyss Farm, each in Lower or Middle Reshanta, the Abyss Boss, Dimensional Invasion (enemies invading your territory)
-and Rift Invasion (going through a rift into the enemy's). Rename them or add others to match the global client.
+and Rift Invasion (going through a rift into the enemy's). Middle Reshanta, the Middle Abyss, opens on 30 December. Rename them or add others to match the global client.
 Dungeons and Abyss events share their `id`s, as a post names either by its `id` alone, and are at most 25 together: `/lfg-notify` and `/lfg-find` offer them in one menu.
 Without an `abyss` list, `/lfg-abyss` isn't registered.
 With `factions`, every rally says which faction it's for, and a dungeon run may (or be open to *Any faction*); players of the other faction
 can't join a post that says, or see it in `/lfg-find` and `/lfg-notify`. Without them, posts don't say and anyone can join. Game servers aren't listed: there are dozens, so players type theirs,
 and a rally with a server takes players whose server matches, ignoring case and spaces.
-Class roles: Templar and Gladiator tank or DPS, Cleric and Chanter heal (the Chanter as support) or DPS, the other four are DPS.
+Class roles: Templar and Gladiator tank or DPS, Cleric and Chanter heal (the Chanter as support) or DPS, the other five are DPS.
 A Chanter who joins as a healer shows as DPS once a Cleric is accepted into the party, since the Cleric does the healing then; it shows as a healer again if the Cleric leaves.
 A Cleric who has only applied, or plays DPS, doesn't count. Generally, a class's `backup_roles` show as its first other role while an accepted player of another class fills them.
 Emojis can be Unicode or custom (`"<:krao:123456789012345678>"`). Keep `id`s stable: open posts refer to them.
@@ -301,7 +303,7 @@ A changed image is uploaded again on the next start and the old emoji deleted.
 
 The emojis in the bot's messages (✋ Join, ⚙️ Manage, 🕒 start, ✅ ⏳ 🪑 in the party list, the dungeon types, ⛔ blocks, and the rest) get icons in the same style:
 `internal/emoji/images/ui/<name>.png`, drawn by `python tools/icons/draw_ui_icons.py` (needs Pillow; `--sheet out.png` writes a preview next to the role and class icons).
-The same script draws the faction icons (`elyos.png`, `asmodian.png`: a sun and a crescent moon, in circles like the classes).
+The same script draws the faction icons (`elyos.png`, `asmodian.png`: a sun and a crescent moon, in circles like the classes) and the Brawler's (`brawler.png`, a fist).
 `internal/bot/icons.go` maps each emoji to its icon. Messages are written with the emojis, and the icons replace them as they're sent,
 in text and on buttons and menu options; placeholders, labels and forms keep the emojis, since Discord can't show custom ones there.
 
@@ -309,6 +311,7 @@ in text and on buttons and menu options; placeholders, labels and forms keep the
 
 Everything is stored in SQLite at `data/aion2bot.db` (change it with `DB_FILE`; `/data/aion2bot.db` in the Docker image). The driver is pure Go, so no C compiler is needed.
 Newer versions upgrade an older database on start. Posts, profiles, alerts and blocks are kept; ended runs stay in the stats for 90 days.
+Gear scores saved before Season 2 are the exception: they say nothing about Combat Power, so the upgrade clears them, and players enter their Combat Power the next time they join or in `/profile`.
 Every card still shown, open or ended, is redrawn on start, so it picks up a new version's layout and icons.
 On first start, a `data/store.json` from older versions is imported and renamed to `store.json.imported`; servers from it are linked into one network, because older versions shared posts with every server.
 

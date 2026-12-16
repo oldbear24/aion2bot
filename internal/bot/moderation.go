@@ -109,7 +109,8 @@ func (b *Bot) modPanel(p lfg.Post, acc access, guildID, done string, l i18n.Lang
 	if done != "" {
 		comps = append(comps, text(done))
 	}
-	comps = append(comps, divider(), text(b.rosterText(p, guildID, false, l)))
+	// What was just done takes its room from the party list.
+	comps = append(comps, divider(), text(b.rosterTextIn(p, guildID, false, rosterBudget-b.shownLength(done), l)))
 
 	inCharge := acc == accessInCharge
 	var buttons []discordgo.MessageComponent

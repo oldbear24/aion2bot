@@ -58,19 +58,19 @@ const lostLeader = "100"
 func lostParty() lfg.Post {
 	start := time.Now().Add(75 * time.Hour).Truncate(time.Second)
 	return lfg.Post{
-		ID: "gadrd3", LeaderID: lostLeader, LeaderName: "DaveCZ", LeaderClass: "spiritmaster", LeaderRole: "dps", LeaderGS: 2793,
+		ID: "gadrd3", LeaderID: lostLeader, LeaderName: "DaveCZ", LeaderClass: "spiritmaster", LeaderRole: "dps", LeaderCP: 179300,
 		GuildID: "g1", GuildName: "One", DungeonID: "abyssal-forge-ludra", ModeID: "conquest", Missing: 1,
 		LookingFor: []string{"tank", "healer", "dps"}, Status: lfg.StatusOpen, StartAt: start,
 		ExpiresAt: start.Add(3 * time.Hour), Note: "Čas si ještě upřesníme.",
 		Accepted: []lfg.Player{
-			{UserID: "101", Name: "Tomixus", ClassID: "templar", RoleID: "tank", GS: 2858, Char: "já", GuildID: "g1", GuildName: "One"},
-			{UserID: "102", Name: "Truplik", ClassID: "templar", RoleID: "tank", GS: 2803, Char: "Truplik", GuildID: "g1", GuildName: "One"},
-			{UserID: "103", Name: "mistep", ClassID: "ranger", RoleID: "dps", GS: 2800, GuildID: "g2", GuildName: "Tarot Club"},
-			{UserID: "104", Name: "Medil", ClassID: "ranger", RoleID: "dps", GS: 2870, GuildID: "g2", GuildName: "Tarot Club"},
-			{UserID: "105", Name: "MarAnt", ClassID: "chanter", RoleID: "dps", GS: 2900, GuildID: "g2", GuildName: "Tarot Club"},
-			{UserID: "106", Name: "HachaCZ", ClassID: "ranger", RoleID: "dps", GS: 2968, GuildID: "g2", GuildName: "Tarot Club"},
-			{UserID: "107", Name: "Hesttia", ClassID: "cleric", RoleID: "healer", GS: 2800, GuildID: "g1", GuildName: "One"},
-			{UserID: "108", Name: "Cactusaak", ClassID: "cleric", RoleID: "healer", GS: 2900, GuildID: "g2", GuildName: "Tarot Club"},
+			{UserID: "101", Name: "Tomixus", ClassID: "templar", RoleID: "tank", CP: 185800, Char: "já", GuildID: "g1", GuildName: "One"},
+			{UserID: "102", Name: "Truplik", ClassID: "templar", RoleID: "tank", CP: 2803, Char: "Truplik", GuildID: "g1", GuildName: "One"},
+			{UserID: "103", Name: "mistep", ClassID: "ranger", RoleID: "dps", CP: 2800, GuildID: "g2", GuildName: "Tarot Club"},
+			{UserID: "104", Name: "Medil", ClassID: "ranger", RoleID: "dps", CP: 2870, GuildID: "g2", GuildName: "Tarot Club"},
+			{UserID: "105", Name: "MarAnt", ClassID: "chanter", RoleID: "dps", CP: 2900, GuildID: "g2", GuildName: "Tarot Club"},
+			{UserID: "106", Name: "HachaCZ", ClassID: "ranger", RoleID: "dps", CP: 2968, GuildID: "g2", GuildName: "Tarot Club"},
+			{UserID: "107", Name: "Hesttia", ClassID: "cleric", RoleID: "healer", CP: 2800, GuildID: "g1", GuildName: "One"},
+			{UserID: "108", Name: "Cactusaak", ClassID: "cleric", RoleID: "healer", CP: 2900, GuildID: "g2", GuildName: "Tarot Club"},
 		},
 	}
 }
@@ -78,10 +78,10 @@ func lostParty() lfg.Post {
 // Every kind of card, as the bot draws it, reads back as the post it shows.
 func TestCardsReadBack(t *testing.T) {
 	start := time.Now().Add(2 * time.Hour).Truncate(time.Second)
-	tom := lfg.Player{UserID: "101", ClassID: "templar", RoleID: "tank", GS: 2500, Char: "Tomek", GuildID: "g1", GuildName: "One"}
-	bob := lfg.Player{UserID: "202", Name: "B*b_ · — `x`", ClassID: "gladiator", RoleID: "dps", GS: 1234, GuildID: "g2", GuildName: "Two *&* Co"}
+	tom := lfg.Player{UserID: "101", ClassID: "templar", RoleID: "tank", CP: 187432, Char: "Tomek", GuildID: "g1", GuildName: "One"}
+	bob := lfg.Player{UserID: "202", Name: "B*b_ · — `x`", ClassID: "gladiator", RoleID: "dps", CP: 1234, GuildID: "g2", GuildName: "Two *&* Co"}
 	amy := lfg.Player{UserID: "203", ClassID: "cleric", RoleID: "healer", GuildID: "g1", GuildName: "One"}
-	base := lfg.Post{ID: "abc234", LeaderID: "200", LeaderChar: "LeaInGame", LeaderClass: "cleric", LeaderRole: "healer", LeaderGS: 3000,
+	base := lfg.Post{ID: "abc234", LeaderID: "200", LeaderChar: "LeaInGame", LeaderClass: "cleric", LeaderRole: "healer", LeaderCP: 3000,
 		GuildID: "g1", GuildName: "One", DungeonID: "krao-cave", ModeID: "conquest", Missing: 3, LookingFor: []string{"tank", "ranger"},
 		Status: lfg.StatusOpen, ExpiresAt: start}
 
@@ -91,7 +91,7 @@ func TestCardsReadBack(t *testing.T) {
 			*p = lostParty()
 		},
 		"details": func(p *lfg.Post) {
-			p.MinGS, p.StartAt, p.Faction = 2500, start, "elyos"
+			p.MinCP, p.StartAt, p.Faction = 120000, start, "elyos"
 			p.Note = "*bold* _x_ ~y~ `z` | # > \\ @everyone <@1>\nsecond **line**\n> third"
 			p.Accepted = []lfg.Player{tom}
 			p.Missing = 2
@@ -109,7 +109,7 @@ func TestCardsReadBack(t *testing.T) {
 		},
 		"nobody yet": func(p *lfg.Post) {},
 		"mode with a dot": func(p *lfg.Post) {
-			p.DungeonID, p.ModeID, p.MinGS = "deus-research-base", "stage-2", 1900
+			p.DungeonID, p.ModeID, p.MinCP = "deus-research-base", "stage-2", 100000
 			p.LookingFor, p.Faction = []string{"any"}, "asmodian"
 		},
 		"full": func(p *lfg.Post) {
@@ -118,7 +118,7 @@ func TestCardsReadBack(t *testing.T) {
 			p.LookingFor = []string{"any"}
 		},
 		"leader who didn't pick": func(p *lfg.Post) {
-			p.LeaderClass, p.LeaderRole, p.LeaderGS, p.LeaderChar = "", "", 0, ""
+			p.LeaderClass, p.LeaderRole, p.LeaderCP, p.LeaderChar = "", "", 0, ""
 		},
 		"rally": func(p *lfg.Post) {
 			p.DungeonID, p.ModeID, p.Rally, p.Size, p.Missing = "artifact-siege", "lower-reshanta", true, 10, 0
@@ -171,7 +171,7 @@ func TestCardsReadBack(t *testing.T) {
 					if len(left) != 0 {
 						t.Errorf("left out %v", left)
 					}
-					if got.DungeonID != p.DungeonID || got.ModeID != p.ModeID || got.MinGS != p.MinGS || got.Rally != p.Rally || got.Size != p.Size ||
+					if got.DungeonID != p.DungeonID || got.ModeID != p.ModeID || got.MinCP != p.MinCP || got.Rally != p.Rally || got.Size != p.Size ||
 						got.Faction != p.Faction || got.Server != p.Server || got.Note != p.Note || got.Status != p.Status || got.Missing != p.Missing {
 						t.Errorf("got  %+v\nwant %+v", got, p)
 					}
@@ -185,7 +185,7 @@ func TestCardsReadBack(t *testing.T) {
 						t.Errorf("looking for %v, want %v", got.LookingFor, p.LookingFor)
 					}
 					if got.LeaderID != p.LeaderID || got.LeaderChar != p.LeaderChar || got.LeaderClass != p.LeaderClass ||
-						got.LeaderRole != p.LeaderRole || got.LeaderGS != p.LeaderGS {
+						got.LeaderRole != p.LeaderRole || got.LeaderCP != p.LeaderCP {
 						t.Errorf("leader: got %+v, want %+v", got.Leader(), p.Leader())
 					}
 					for label, lists := range map[string][2][]lfg.Player{
@@ -213,12 +213,46 @@ func samePlayers(a, b []lfg.Player) bool {
 	key := func(list []lfg.Player) []string {
 		var out []string
 		for _, pl := range list {
-			out = append(out, fmt.Sprint(pl.UserID, "|", pl.Char, "|", pl.ClassID, "|", pl.RoleID, "|", pl.GS))
+			out = append(out, fmt.Sprint(pl.UserID, "|", pl.Char, "|", pl.ClassID, "|", pl.RoleID, "|", pl.CP))
 		}
 		slices.Sort(out)
 		return out
 	}
 	return slices.Equal(key(a), key(b))
+}
+
+// A card from before Season 2 shows gear scores. Everything else on it still
+// counts, but they say nothing about the Combat Power.
+func TestReadCardWithGearScores(t *testing.T) {
+	b := testBot(t)
+	p := lostParty()
+	p.MinCP = 2600
+	for _, l := range i18n.Langs {
+		raw, err := json.Marshal(sentCard(t, b, p, "g1", "", l))
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := strings.ReplaceAll(string(raw), " CP ", " GS ")
+		if strings.Count(old, " GS ") < 1+len(p.Accepted) {
+			t.Fatalf("%s: the card shows no gear scores:\n%s", l, old)
+		}
+		var card discordgo.Message
+		if err := json.Unmarshal([]byte(`{"components":`+old+`}`), &card); err != nil {
+			t.Fatal(err)
+		}
+		r, ok := b.readCard(card.Components, p.ID)
+		if !ok {
+			t.Fatalf("%s: card not read", l)
+		}
+		if r.post.MinCP != 0 || r.leader.CP != 0 || r.leader.ClassID != p.LeaderClass || r.post.ModeID != p.ModeID || len(r.post.Accepted) != len(p.Accepted) {
+			t.Errorf("%s: min %d, mode %q, leader %+v, %d accepted", l, r.post.MinCP, r.post.ModeID, r.leader, len(r.post.Accepted))
+		}
+		for _, pl := range r.post.Accepted {
+			if pl.CP != 0 || pl.ClassID == "" {
+				t.Errorf("%s: %+v", l, pl)
+			}
+		}
+	}
 }
 
 // A Chanter healing shows as DPS beside a Cleric, which is all the card says.

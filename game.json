@@ -6,70 +6,80 @@
   "dungeons": [
     { "id": "abyssal-forge-ludra", "name": "Abyssal Forge: Ludra", "emoji": "🏛️", "party_size": 10, "description": "Sanctuary raid",
       "modes": [
-        { "id": "conquest", "name": "Normal", "gs": 2800 },
-        { "id": "hard", "name": "Hard", "gs": 3000 },
-        { "id": "easy", "name": "Easy", "gs": 2800 }
-      ] },
-    { "id": "corroded-decontamination-facility", "name": "Corroded Decontamination Facility", "emoji": "☣️", "party_size": 10, "description": "Event Sanctuary",
-      "modes": [
-        { "id": "event", "name": "Event", "gs": 2100 }
+        { "id": "conquest", "name": "Normal" },
+        { "id": "hard", "name": "Hard" },
+        { "id": "easy", "name": "Easy" }
       ] },
 
     { "id": "dredgion-depot", "name": "Dredgion Depot", "emoji": "⚓", "party_size": 4, "description": "Subjugation",
       "modes": [
-        { "id": "easy", "name": "Easy", "gs": 1000 },
-        { "id": "normal", "name": "Normal", "gs": 1500 },
-        { "id": "hard", "name": "Hard", "gs": 2000 }
+        { "id": "easy", "name": "Easy" },
+        { "id": "normal", "name": "Normal" },
+        { "id": "hard", "name": "Hard" }
       ] },
 
+    { "id": "submerged-life-temple", "name": "Submerged Life Temple", "emoji": "💠", "party_size": 5, "description": "Transcendence",
+      "modes": [
+        { "id": "stage-1", "name": "Transcendence · Stage 1", "cp": 180000 },
+        { "id": "stage-2", "name": "Transcendence · Stage 2", "cp": 210000 },
+        { "id": "stage-3", "name": "Transcendence · Stage 3", "cp": 240000 }
+      ] },
     { "id": "deus-research-base", "name": "Deus Research Base", "emoji": "💠", "party_size": 5, "description": "Transcendence",
       "modes": [
-        { "id": "stage-1", "name": "Transcendence · Stage 1", "gs": 1600 },
-        { "id": "stage-2", "name": "Transcendence · Stage 2", "gs": 1900 },
-        { "id": "stage-3", "name": "Transcendence · Stage 3", "gs": 2200 },
-        { "id": "stage-4", "name": "Transcendence · Stage 4", "gs": 2500 }
+        { "id": "stage-1", "name": "Transcendence · Stage 1", "cp": 60000 },
+        { "id": "stage-2", "name": "Transcendence · Stage 2", "cp": 100000 }
       ] },
     { "id": "shattered-arkanis", "name": "Shattered Arkanis", "emoji": "💠", "party_size": 5, "description": "Transcendence",
       "modes": [
-        { "id": "stage-1", "name": "Transcendence · Stage 1", "gs": 1600 },
-        { "id": "stage-2", "name": "Transcendence · Stage 2", "gs": 1900 },
-        { "id": "stage-3", "name": "Transcendence · Stage 3", "gs": 2200 },
-        { "id": "stage-4", "name": "Transcendence · Stage 4", "gs": 2500 }
+        { "id": "stage-1", "name": "Transcendence · Stage 1", "cp": 60000 },
+        { "id": "stage-2", "name": "Transcendence · Stage 2", "cp": 100000 }
       ] },
 
+    { "id": "cradle-of-nihility", "name": "Cradle of Nihility", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
+      "modes": [
+        { "id": "conquest", "name": "Conquest", "cp": 180000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 220000 }
+      ] },
+    { "id": "dying-dramatas-nest", "name": "Dying Dramata's Nest", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
+      "modes": [
+        { "id": "conquest", "name": "Conquest", "cp": 180000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 220000 }
+      ] },
     { "id": "krao-cave", "name": "Krao Cave", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 200 },
-        { "id": "conquest", "name": "Conquest", "gs": 700 },
-        { "id": "conquest-hard", "name": "Conquest [Hard]", "gs": 2600 }
+        { "id": "exploration", "name": "Exploration" },
+        { "id": "conquest", "name": "Conquest", "cp": 40000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] },
     { "id": "draupnir", "name": "Draupnir", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 700 },
-        { "id": "conquest", "name": "Conquest", "gs": 700 },
-        { "id": "conquest-hard", "name": "Conquest [Hard]", "gs": 2600 }
+        { "id": "exploration", "name": "Exploration", "cp": 40000 },
+        { "id": "conquest", "name": "Conquest", "cp": 40000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] },
     { "id": "urugugu-canyon", "name": "Urugugu Canyon", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 300 },
-        { "id": "conquest", "name": "Conquest", "gs": 1400 },
-        { "id": "conquest-hard", "name": "Conquest [Hard]", "gs": 2700 }
+        { "id": "exploration", "name": "Exploration" },
+        { "id": "conquest", "name": "Conquest", "cp": 60000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] },
     { "id": "fire-temple", "name": "Fire Temple", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 500 },
-        { "id": "conquest", "name": "Conquest", "gs": 2100 }
+        { "id": "exploration", "name": "Exploration" },
+        { "id": "conquest", "name": "Conquest", "cp": 80000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] },
     { "id": "vakron-sky-island", "name": "Vakron Sky Island", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 1400 },
-        { "id": "conquest", "name": "Conquest", "gs": 1400 },
-        { "id": "conquest-hard", "name": "Conquest [Hard]", "gs": 2700 }
+        { "id": "exploration", "name": "Exploration", "cp": 60000 },
+        { "id": "conquest", "name": "Conquest", "cp": 60000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] },
     { "id": "ferocious-horn-den", "name": "Ferocious Horn Den", "emoji": "🗺️", "party_size": 5, "description": "Expedition",
       "modes": [
-        { "id": "exploration", "name": "Exploration", "gs": 2100 },
-        { "id": "conquest", "name": "Conquest", "gs": 2100 }
+        { "id": "exploration", "name": "Exploration", "cp": 80000 },
+        { "id": "conquest", "name": "Conquest", "cp": 80000 },
+        { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
       ] }
   ],
   "abyss": [
@@ -100,6 +110,7 @@
     { "id": "gladiator", "name": "Gladiator", "emoji": "⚔️", "roles": ["tank", "dps"] },
     { "id": "templar", "name": "Templar", "emoji": "🛡️", "roles": ["tank", "dps"] },
     { "id": "assassin", "name": "Assassin", "emoji": "🗡️", "roles": ["dps"] },
+    { "id": "brawler", "name": "Brawler", "emoji": "👊", "roles": ["dps"] },
     { "id": "ranger", "name": "Ranger", "emoji": "🏹", "roles": ["dps"] },
     { "id": "sorcerer", "name": "Sorcerer", "emoji": "🔥", "roles": ["dps"] },
     { "id": "spiritmaster", "name": "Spiritmaster", "emoji": "🌀", "roles": ["dps"] },

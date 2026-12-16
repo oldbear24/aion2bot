@@ -10,8 +10,8 @@ import (
 
 func invitePost() Post {
 	return Post{ID: "p1", LeaderID: "L", LeaderName: "Lea", GuildID: "g1", DungeonID: "krao-cave", ModeID: "conquest",
-		MinGS: 3000, LookingFor: []string{"healer"}, Missing: 2, Status: StatusOpen,
-		Applicants: []Player{{UserID: "A", Name: "Ann", ClassID: "cleric", RoleID: "healer", GS: 3100}}}
+		MinCP: 3000, LookingFor: []string{"healer"}, Missing: 2, Status: StatusOpen,
+		Applicants: []Player{{UserID: "A", Name: "Ann", ClassID: "cleric", RoleID: "healer", CP: 3100}}}
 }
 
 func TestInvite(t *testing.T) {
@@ -28,17 +28,17 @@ func TestInvite(t *testing.T) {
 		t.Errorf("invitation %+v %v", inv, ok)
 	}
 
-	// An invited player goes straight into the party, below the gear score
+	// An invited player goes straight into the party, below the Combat Power
 	// and as a class the post isn't looking for, and their invitation is used.
-	if err := p.AddApplicant(Player{UserID: "X", ClassID: "gladiator", RoleID: "tank", GS: 100}, nil); err != nil {
+	if err := p.AddApplicant(Player{UserID: "X", ClassID: "gladiator", RoleID: "tank", CP: 100}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !p.InParty("X") || p.Missing != 1 || p.IsInvited("X") || p.Status != StatusOpen {
 		t.Errorf("after the invited player joined: %+v", p)
 	}
-	// Anyone else still waits for the leader, and needs the gear score.
-	if err := p.AddApplicant(Player{UserID: "Y", GS: 100}, nil); !errors.Is(err, ErrGearScore) {
-		t.Errorf("an uninvited player below the gear score: %v", err)
+	// Anyone else still waits for the leader, and needs the Combat Power.
+	if err := p.AddApplicant(Player{UserID: "Y", CP: 100}, nil); !errors.Is(err, ErrCombatPower) {
+		t.Errorf("an uninvited player below the Combat Power: %v", err)
 	}
 
 	// The last slot goes to the next invited player; once the party is full,
@@ -62,10 +62,10 @@ func TestInvite(t *testing.T) {
 	// A crowded post still takes an invited player while it has room.
 	crowded := invitePost()
 	for n := range MaxApplicants - 1 {
-		crowded.Applicants = append(crowded.Applicants, Player{UserID: fmt.Sprint(n), GS: 3000})
+		crowded.Applicants = append(crowded.Applicants, Player{UserID: fmt.Sprint(n), CP: 3000})
 	}
 	crowded.Invite(Invite{UserID: "V"})
-	if err := crowded.AddApplicant(Player{UserID: "U", GS: 3000}, nil); !errors.Is(err, ErrTooManyJoined) {
+	if err := crowded.AddApplicant(Player{UserID: "U", CP: 3000}, nil); !errors.Is(err, ErrTooManyJoined) {
 		t.Errorf("an uninvited player on a crowded post: %v", err)
 	}
 	if !crowded.TakesStraightIn("V") || crowded.TakesStraightIn("U") {
@@ -93,7 +93,7 @@ func TestInvite(t *testing.T) {
 
 func copyPost() Post {
 	return Post{ID: "p1", LeaderID: "L", LeaderName: "Lea", LeaderClass: "cleric", LeaderRole: "healer", GuildID: "g1",
-		DungeonID: "krao-cave", ModeID: "conquest", MinGS: 2600, LookingFor: []string{"tank", "dps"}, Missing: 1,
+		DungeonID: "krao-cave", ModeID: "conquest", MinCP: 2600, LookingFor: []string{"tank", "dps"}, Missing: 1,
 		Faction: "elyos", Note: "old note", Start: "legacy", StartAt: time.Now().Add(-2 * time.Hour), Status: StatusClosed,
 		CreatedAt: time.Now().Add(-3 * time.Hour), ClosedAt: time.Now().Add(-time.Hour), FilledAt: time.Now().Add(-150 * time.Minute),
 		Revision: 9, Reminded: true, Archived: true,
@@ -128,7 +128,7 @@ func TestCopy(t *testing.T) {
 		t.Errorf("the copy isn't a fresh open post: %+v", c)
 	case !c.StartAt.Equal(start) || c.Start != "" || !c.ExpiresAt.Equal(start.Add(ttl)) || !c.CreatedAt.Equal(now) || c.Note != "new note":
 		t.Errorf("the copy's times and note: %+v", c)
-	case c.LeaderID != "L" || c.LeaderClass != "cleric" || c.DungeonID != "krao-cave" || c.ModeID != "conquest" || c.MinGS != 2600 ||
+	case c.LeaderID != "L" || c.LeaderClass != "cleric" || c.DungeonID != "krao-cave" || c.ModeID != "conquest" || c.MinCP != 2600 ||
 		c.Faction != "elyos" || len(c.LookingFor) != 2 || c.Missing != 1:
 		t.Errorf("the copy isn't the same run: %+v", c)
 	case ids(c.Accepted) != "TD" || ids(c.Applicants) != "A" || ids(c.Reserves) != "R":

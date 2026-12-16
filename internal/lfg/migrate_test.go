@@ -2,6 +2,7 @@ package lfg
 
 import (
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,7 +44,7 @@ func TestUpgradeThatSkippedAColumnIsRepaired(t *testing.T) {
 			note, status, created_at, expires_at, closed_at, revision)
 			VALUES ('gadrd3', 'L', 'Lea', 'g1', 'One', 'abyssal-forge-ludra', 'conquest', 0, '["tank"]', 1, '', 'a note', 'open', 1, 4102444800000, 0, 7)`,
 		`INSERT INTO players (post_id, user_id, name, class_id, role_id, gs, guild_id, guild_name, accepted, position)
-			VALUES ('gadrd3', 'T', 'Tom', 'templar', 'tank', 2858, 'g1', 'One', 1, 1)`,
+			VALUES ('gadrd3', 'T', 'Tom', 'templar', 'tank', 185800, 'g1', 'One', 1, 1)`,
 		`INSERT INTO messages (message_id, post_id, guild_id, channel_id, ping_role_id) VALUES ('m1', 'gadrd3', 'g1', 'c1', 'r1')`)
 
 	// What v1.8.0 and later did to it.
@@ -65,7 +66,7 @@ func TestUpgradeThatSkippedAColumnIsRepaired(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Rally || p.Status != StatusOpen || p.Note != "a note" || p.Revision != 7 || len(p.Accepted) != 1 || p.Accepted[0].GS != 2858 ||
+		if p.Rally || p.Status != StatusOpen || p.Note != "a note" || p.Revision != 7 || len(p.Accepted) != 1 || p.Accepted[0].CP != 185800 ||
 			len(p.Messages) != 1 || p.Messages[0].PingRoleID != "r1" {
 			t.Errorf("post after the repair: %+v", p)
 		}
@@ -132,7 +133,7 @@ func TestAnyMissingColumnComesBack(t *testing.T) {
 // What isn't a column, like the profile backfill, still runs once per database.
 func TestOtherMigrationsRunOncePerDatabase(t *testing.T) {
 	s, path := openTestStore(t)
-	s.SetProfile(Profile{UserID: "leader", ClassID: "templar", RoleID: "tank", GS: 3100})
+	s.SetProfile(Profile{UserID: "leader", ClassID: "templar", RoleID: "tank", CP: 3100})
 	p, err := s.CreatePost(newPost(2), 5)
 	if err != nil {
 		t.Fatal(err)
@@ -162,6 +163,51 @@ func TestOtherMigrationsRunOncePerDatabase(t *testing.T) {
 	var version int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
 		t.Errorf("user_version %d, %v", version, err)
+	}
+}
+
+// Season 2 replaced gear scores with Combat Power: the gear scores saved so
+// far go, once, and a Combat Power someone managed to save stays.
+func TestUpgradeDropsGearScores(t *testing.T) {
+	s, path := openTestStore(t)
+	s.SetProfile(Profile{UserID: "old", ClassID: "templar", RoleID: "tank", CP: 2900, Char: "Lea"})
+	s.SetProfile(Profile{UserID: "new", CP: 95000})
+	post := newPost(2)
+	post.MinCP, post.LeaderCP = 2800, 3100
+	post.Accepted = []Player{{UserID: "a", ClassID: "cleric", CP: 2850}, {UserID: "b", CP: 60000}}
+	p, err := s.CreatePost(post, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	before := slices.IndexFunc(migrations, func(m string) bool { return strings.HasPrefix(m, "UPDATE profiles SET gs") })
+	db := openRaw(t, path)
+	mustExec(t, db, fmt.Sprintf(`PRAGMA user_version = %d`, before))
+	db.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Profile("old"); got.CP != 0 || got.ClassID != "templar" || got.Char != "Lea" {
+		t.Errorf("profile: %+v", got)
+	}
+	if got, _ := s.Profile("new"); got.CP != 95000 {
+		t.Errorf("profile with a Combat Power: %+v", got)
+	}
+	got, _ := s.Post(p.ID)
+	if got.MinCP != 0 || got.LeaderCP != 0 || len(got.Accepted) != 2 || got.Accepted[0].CP != 0 || got.Accepted[1].CP != 60000 {
+		t.Errorf("post: %+v", got)
+	}
+
+	// A low Combat Power saved from now on stays.
+	s.SetProfile(Profile{UserID: "low", CP: 8000})
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, _ := s.Profile("low"); got.CP != 8000 {
+		t.Errorf("a new character's profile: %+v", got)
 	}
 }
 

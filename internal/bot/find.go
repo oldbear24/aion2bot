@@ -24,7 +24,7 @@ const (
 )
 
 // /lfg-find lists the open runs on this server and the servers linked
-// with it that the player can join with their class and gear score from
+// with it that the player can join with their class and Combat Power from
 // /profile, soonest first.
 func (b *Bot) cmdFind(i *discordgo.Interaction) error {
 	userID, _ := interactionUser(i)
@@ -56,13 +56,13 @@ func (b *Bot) onFindJoin(i *discordgo.Interaction, values []string) error {
 }
 
 // canJoin reports whether a player could join a post: it still takes
-// players, they aren't on it yet, and the class, gear score, faction and
+// players, they aren't on it yet, and the class, Combat Power, faction and
 // game server they saved in /profile, if any, fit.
 func (b *Bot) canJoin(p lfg.Post, userID string, prof lfg.Profile) bool {
 	switch {
 	case !p.Active() || p.Crowded() || userID == p.LeaderID || p.Has(userID):
 		return false
-	case prof.GS > 0 && prof.GS < p.MinGS:
+	case prof.CP > 0 && prof.CP < p.MinCP:
 		return false
 	case prof.ClassID != "" && !b.classFits(p.LookingFor, prof.ClassID):
 		return false
@@ -103,8 +103,8 @@ func (b *Bot) findPanel(found []lfg.Post, guildID string, prof lfg.Profile, l i1
 	if prof.ClassID != "" {
 		c := b.game.ClassOrUnknown(prof.ClassID)
 		basis := strings.TrimSpace(c.Emoji + " " + c.Name)
-		if prof.GS > 0 {
-			basis += " · GS " + l.GS(prof.GS)
+		if prof.CP > 0 {
+			basis += " · CP " + l.CP(prof.CP)
 		}
 		basis = withSide(basis, b.factionTag(prof.Faction))
 		head += "\n" + l.T("find.matched", basis, b.cmd("profile"))
@@ -120,7 +120,7 @@ func (b *Bot) findPanel(found []lfg.Post, guildID string, prof lfg.Profile, l i1
 	for n, p := range found[:min(len(found), findLimit)] {
 		dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 		entry := fmt.Sprintf("\n**%d. %s**", n+1, strings.TrimSpace(dungeon.Emoji+" "+dungeon.Name))
-		if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinGS, l), b.sideLine(p, l)); line != "" {
+		if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinCP, l), b.sideLine(p, l)); line != "" {
 			entry += " · " + line
 		}
 		entry += "\n" + b.statusLine(p, l) + "\n🕒 " + postStart(p, l) + " · " + b.game.LeaderEmoji + " " + escape(truncate(p.LeaderName, 32))

@@ -1,5 +1,5 @@
 """Draws the bot's interface icons in the style of its role and class icons,
-and the faction icons that sit next to those.
+and the faction icons and the Brawler's that sit next to those.
 
 Each icon is a 128x128 PNG: a rounded square (or a circle, like the class
 icons) with a darker rim and a soft top-to-bottom gradient, carrying a bold
@@ -10,8 +10,8 @@ They are drawn at 4x and scaled down.
     python tools/icons/draw_ui_icons.py --sheet out.png  # and a preview next to the others
 
 The file names are the ids internal/bot/icons.go maps the bot's emojis to;
-the faction icons go to internal/emoji/images, named after their id in
-game.json. Pillow is the only requirement.
+the faction icons and the Brawler's go to internal/emoji/images, named
+after their id in game.json. Pillow is the only requirement.
 """
 
 import colorsys
@@ -613,6 +613,18 @@ def asmodian(g):  # the moon: the Asmodians live in the dark
     sparkle(g, (96, 30), 7)
 
 
+def brawler(g):  # a fist, knuckles up
+    g.rrect((45, 78, 83, 102), 7, tint=True)  # wrist
+    g.rrect((33, 46, 95, 88), 14)
+    for x in (41, 56.4, 71.8, 87.2):
+        g.rrect((x - 7.6, 30, x + 7.6, 62), 7.2)
+    g.right()
+    for x in (48.7, 64.1, 79.5):
+        g.capsule((x, 40), (x, 58), 2.6, cut=True)
+    g.capsule((38, 68), (74, 68), 19, cut=True)  # thumb, across the fingers
+    g.capsule((36, 68), (74, 68), 13.5)
+
+
 ICONS = {
     "join": (GREEN, join), "reserve": (BLUE, reserve), "manage": (SLATE, manage), "start": (TEAL, start),
     "ok": (GREEN, ok), "waiting": (GOLD, waiting), "expired": (SLATE, expired), "closed": (SLATE, closed),
@@ -632,9 +644,11 @@ ICONS = {
 
 # Game icons sit next to the role and class icons in internal/emoji/images,
 # named after their id in game.json, and replace the emoji there the same
-# way. The factions are circles, like the classes.
+# way. The factions are circles, like the classes. The Brawler came with
+# Season 2; the other classes' icons aren't drawn here.
 GAME_ICONS = {
     "elyos": (SKY, elyos, "circle"), "asmodian": ("6c3fb4", asmodian, "circle"),
+    "brawler": ("8a5f42", brawler, "circle"),
 }
 
 

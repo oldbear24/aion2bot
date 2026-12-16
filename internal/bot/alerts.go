@@ -13,7 +13,7 @@ import (
 )
 
 // /lfg-notify sets up a DM about new runs: for the dungeons a player picks,
-// looking for something they play, with a gear score their profile meets.
+// looking for something they play, with a Combat Power their profile meets.
 // Posts that reach the server they set it up on count.
 
 // The /lfg-notify panel uses "lfgn:<field>". Every change is saved at once.
@@ -80,22 +80,23 @@ func (b *Bot) alertPanel(a lfg.Alert, prof lfg.Profile, l i18n.Lang) discordgo.M
 	}
 	choices := b.game.Choices([]string{config.AnyID})
 
-	status := l.T("alert.off")
-	if a.On() {
-		var names []string
-		for _, d := range b.game.All() {
-			if slices.Contains(a.Dungeons, d.ID) {
-				names = append(names, d.Name)
-			}
+	var names []string
+	for _, d := range b.game.All() {
+		if slices.Contains(a.Dungeons, d.ID) {
+			names = append(names, d.Name)
 		}
+	}
+	status := l.T("alert.off")
+	// An alert may only be for dungeons the game has taken out since.
+	if a.On() && len(names) > 0 {
 		var plays []string
 		for _, c := range a.Choices {
 			classID, roleID, _ := strings.Cut(c, "|")
 			plays = append(plays, b.choiceText(classID, roleID))
 		}
 		status = l.T("alert.on", escape(strings.Join(names, ", ")), strings.Join(plays, ", "))
-		if prof.GS > 0 {
-			status += l.T("alert.gs", l.GS(prof.GS), b.cmd("profile"))
+		if prof.CP > 0 {
+			status += l.T("alert.cp", l.CP(prof.CP), b.cmd("profile"))
 		}
 	}
 
@@ -157,7 +158,7 @@ func (b *Bot) alertSent(userID string, err error) {
 }
 
 // alertMatches reports whether a post is one the alert asks for: one of
-// its dungeons, looking for one of its choices, with a minimum gear score
+// its dungeons, looking for one of its choices, with a minimum Combat Power
 // the player's profile meets, and for their faction and game server, as
 // far as they saved them.
 func (b *Bot) alertMatches(a lfg.Alert, p lfg.Post) bool {
@@ -165,7 +166,7 @@ func (b *Bot) alertMatches(a lfg.Alert, p lfg.Post) bool {
 		return false
 	}
 	prof, _ := b.store.Profile(a.UserID)
-	if p.MinGS > 0 && prof.GS > 0 && prof.GS < p.MinGS || !sideFits(p, prof.Faction, prof.Server) {
+	if p.MinCP > 0 && prof.CP > 0 && prof.CP < p.MinCP || !sideFits(p, prof.Faction, prof.Server) {
 		return false
 	}
 	return slices.ContainsFunc(a.Choices, func(c string) bool {
@@ -179,7 +180,7 @@ func (b *Bot) alertMatches(a lfg.Alert, p lfg.Post) bool {
 func (b *Bot) alertDM(p lfg.Post, ref lfg.MessageRef, l i18n.Lang) discordgo.MessageComponent {
 	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
 	s := l.T("alert.dm_title", strings.TrimSpace(dungeon.Emoji+" "+dungeon.Name))
-	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinGS, l), b.sideLine(p, l)); line != "" {
+	if line := withSide(difficultyLine(dungeon, p.ModeID, p.MinCP, l), b.sideLine(p, l)); line != "" {
 		s += "\n" + line
 	}
 	s += "\n" + b.statusLine(p, l)

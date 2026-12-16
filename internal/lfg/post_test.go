@@ -112,13 +112,13 @@ func TestStartChangeRemindsAgain(t *testing.T) {
 	}
 }
 
-func TestGearScoreRequirement(t *testing.T) {
+func TestCombatPowerRequirement(t *testing.T) {
 	p := newPost(2)
-	p.MinGS = 3000
-	if err := p.AddApplicant(Player{UserID: "low", GS: 2999}, nil); !errors.Is(err, ErrGearScore) {
+	p.MinCP = 3000
+	if err := p.AddApplicant(Player{UserID: "low", CP: 2999}, nil); !errors.Is(err, ErrCombatPower) {
 		t.Fatalf("below requirement: got %v", err)
 	}
-	if err := p.AddApplicant(Player{UserID: "ok", GS: 3000}, nil); err != nil {
+	if err := p.AddApplicant(Player{UserID: "ok", CP: 3000}, nil); err != nil {
 		t.Fatalf("at requirement: %v", err)
 	}
 }
@@ -128,16 +128,16 @@ func TestSetDetails(t *testing.T) {
 	ttl := 3 * time.Hour
 	p := newPost(2)
 	p.ExpiresAt = now.Add(time.Hour)
-	if err := p.AddApplicant(Player{UserID: "low", GS: 2000}, nil); err != nil {
+	if err := p.AddApplicant(Player{UserID: "low", CP: 2000}, nil); err != nil {
 		t.Fatal(err)
 	}
 
-	// Same start: only the gear score and note change; players stay.
+	// Same start: only the Combat Power and note change; players stay.
 	if err := p.SetDetails(3000, time.Time{}, "voice", ttl, now); err != nil {
 		t.Fatal(err)
 	}
-	if p.MinGS != 3000 || p.Note != "voice" || !p.ExpiresAt.Equal(now.Add(time.Hour)) || len(p.Applicants) != 1 {
-		t.Fatalf("details only: gs %d note %q expires %v applicants %d", p.MinGS, p.Note, p.ExpiresAt, len(p.Applicants))
+	if p.MinCP != 3000 || p.Note != "voice" || !p.ExpiresAt.Equal(now.Add(time.Hour)) || len(p.Applicants) != 1 {
+		t.Fatalf("details only: cp %d note %q expires %v applicants %d", p.MinCP, p.Note, p.ExpiresAt, len(p.Applicants))
 	}
 
 	// A later start moves the expiry along with it.
@@ -319,7 +319,7 @@ func TestHandOver(t *testing.T) {
 		p := newPost(3)
 		p.LeaderName, p.LeaderClass, p.LeaderRole, p.GuildID, p.GuildName = "Lea", "cleric", "healer", "g1", "One"
 		for _, pl := range []Player{
-			{UserID: "a", Name: "Ann", ClassID: "templar", RoleID: "tank", GS: 3000, GuildID: "g2", GuildName: "Two", Char: "Annie"},
+			{UserID: "a", Name: "Ann", ClassID: "templar", RoleID: "tank", CP: 3000, GuildID: "g2", GuildName: "Two", Char: "Annie"},
 			{UserID: "b", Name: "Bob", ClassID: "ranger", RoleID: "dps", GuildID: "g1"},
 		} {
 			p.AddApplicant(pl, nil)
@@ -338,7 +338,7 @@ func TestHandOver(t *testing.T) {
 	switch {
 	case err != nil || r.Player.UserID != "":
 		t.Fatalf("hand over: %+v, %v", r, err)
-	case p.LeaderID != "a" || p.LeaderName != "Ann" || p.LeaderChar != "Annie" || p.LeaderClass != "templar" || p.LeaderGS != 3000:
+	case p.LeaderID != "a" || p.LeaderName != "Ann" || p.LeaderChar != "Annie" || p.LeaderClass != "templar" || p.LeaderCP != 3000:
 		t.Fatalf("new leader %+v", p.Leader())
 	case p.GuildID != "g2" || p.GuildName != "Two":
 		t.Fatalf("the post stays on the old leader's server: %s", p.GuildID)
@@ -422,13 +422,13 @@ func TestSetFaction(t *testing.T) {
 
 func TestShowCharacter(t *testing.T) {
 	p := newPost(3)
-	p.LeaderChar, p.LeaderGS = "Main", 3000
-	p.Accepted = []Player{{UserID: "u", Char: "main", GS: 3000}, {UserID: "x", Char: "Main", GS: 2000}}
-	p.Applicants = []Player{{UserID: "leader2", GS: 2900}}
-	p.Reserves = []Player{{UserID: "u", Char: "Alt", GS: 2100}}
+	p.LeaderChar, p.LeaderCP = "Main", 3000
+	p.Accepted = []Player{{UserID: "u", Char: "main", CP: 3000}, {UserID: "x", Char: "Main", CP: 2000}}
+	p.Applicants = []Player{{UserID: "leader2", CP: 2900}}
+	p.Reserves = []Player{{UserID: "u", Char: "Alt", CP: 2100}}
 
-	if !p.ShowCharacter("leader", []string{"Main"}, "Main", 3200) || p.LeaderGS != 3200 {
-		t.Errorf("leader shows GS %d", p.LeaderGS)
+	if !p.ShowCharacter("leader", []string{"Main"}, "Main", 3200) || p.LeaderCP != 3200 {
+		t.Errorf("leader shows CP %d", p.LeaderCP)
 	}
 	if p.ShowCharacter("leader", []string{"Main"}, "Main", 3200) {
 		t.Error("showing the same character again changed the post")
@@ -438,18 +438,18 @@ func TestShowCharacter(t *testing.T) {
 	if !p.ShowCharacter("u", []string{"Main"}, "Mainy", 3100) {
 		t.Error("nothing changed")
 	}
-	if got := p.Accepted[0]; got.Char != "Mainy" || got.GS != 3100 {
+	if got := p.Accepted[0]; got.Char != "Mainy" || got.CP != 3100 {
 		t.Errorf("entry of the character %+v", got)
 	}
-	if got := p.Reserves[0]; got.Char != "Alt" || got.GS != 2100 {
+	if got := p.Reserves[0]; got.Char != "Alt" || got.CP != 2100 {
 		t.Errorf("entry of the alt %+v", got)
 	}
-	if got := p.Accepted[1]; got.Char != "Main" || got.GS != 2000 {
+	if got := p.Accepted[1]; got.Char != "Main" || got.CP != 2000 {
 		t.Errorf("another player's entry %+v", got)
 	}
-	// An entry without a character name follows; an empty name or no gear
-	// score keeps what it has.
-	if !p.ShowCharacter("leader2", []string{""}, "", 3050) || p.Applicants[0].GS != 3050 || p.Applicants[0].Char != "" {
+	// An entry without a character name follows; an empty name or no
+	// Combat Power keeps what it has.
+	if !p.ShowCharacter("leader2", []string{""}, "", 3050) || p.Applicants[0].CP != 3050 || p.Applicants[0].Char != "" {
 		t.Errorf("entry without a name %+v", p.Applicants[0])
 	}
 	if p.ShowCharacter("leader2", []string{""}, "", 0) {
@@ -478,20 +478,20 @@ func TestSignUpAsReserve(t *testing.T) {
 		t.Fatalf("the leader couldn't take the reserve in: %v, status %s", got, p.Status)
 	}
 
-	// The gear score still counts, unless they were invited; their
+	// The Combat Power still counts, unless they were invited; their
 	// invitation is used up.
 	p = newPost(2)
-	p.MinGS = 3000
-	if err := p.AddReserve(Player{UserID: "low", GS: 100}, nil); !errors.Is(err, ErrGearScore) {
-		t.Errorf("a reserve below the gear score: %v", err)
+	p.MinCP = 3000
+	if err := p.AddReserve(Player{UserID: "low", CP: 100}, nil); !errors.Is(err, ErrCombatPower) {
+		t.Errorf("a reserve below the Combat Power: %v", err)
 	}
 	p.Invite(Invite{UserID: "inv"})
-	if err := p.AddReserve(Player{UserID: "inv", GS: 100}, nil); err != nil || !p.IsReserve("inv") || p.IsInvited("inv") || p.Missing != 2 {
+	if err := p.AddReserve(Player{UserID: "inv", CP: 100}, nil); err != nil || !p.IsReserve("inv") || p.IsInvited("inv") || p.Missing != 2 {
 		t.Errorf("an invited reserve: err %v reserves %v invites %v", err, p.Reserves, p.Invites)
 	}
 	// Nobody joins a crowded post as a reserve, invited or not.
 	for n := len(p.Reserves); n < MaxApplicants; n++ {
-		p.AddReserve(Player{UserID: fmt.Sprint("r", n), GS: 3000}, nil)
+		p.AddReserve(Player{UserID: fmt.Sprint("r", n), CP: 3000}, nil)
 	}
 	p.Invite(Invite{UserID: "late"})
 	if err := p.AddReserve(Player{UserID: "late"}, nil); !errors.Is(err, ErrTooManyJoined) {

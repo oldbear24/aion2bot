@@ -119,7 +119,7 @@ func TestCleanChar(t *testing.T) {
 
 func TestProfileAsksForCharacterAndReminders(t *testing.T) {
 	b := testBot(t)
-	prof := lfg.Profile{ClassID: "cleric", RoleID: "healer", Char: "Lunaria", Server: "Siel", GS: 3150, Faction: "asmodian",
+	prof := lfg.Profile{ClassID: "cleric", RoleID: "healer", Char: "Lunaria", Server: "Siel", CP: 3150, Faction: "asmodian",
 		SkipReminders: true, ByDM: true}
 	m := b.profileForm(prof, i18n.English)
 	values := map[string]string{}
@@ -127,7 +127,7 @@ func TestProfileAsksForCharacterAndReminders(t *testing.T) {
 		ti := c.(discordgo.Label).Component.(discordgo.TextInput)
 		values[ti.CustomID] = ti.Value
 	}
-	if values["char"] != "Lunaria" || values["server"] != "Siel" || values["gs"] != "3150" {
+	if values["char"] != "Lunaria" || values["server"] != "Siel" || values["cp"] != "3150" {
 		t.Errorf("profile form filled in with %v", values)
 	}
 
@@ -231,11 +231,11 @@ func TestFactionAndServer(t *testing.T) {
 		prof lfg.Profile
 		want []string
 	}{
-		{"fitting profile", p, lfg.Profile{Faction: "elyos"}, []string{"choice", "gs", "char"}},
-		{"no faction saved", p, lfg.Profile{}, []string{"choice", "gs", "char", "faction"}},
-		{"alt of the other faction", p, lfg.Profile{Faction: "asmodian"}, []string{"choice", "gs", "char", "faction"}},
-		{"rally, fitting profile", r, lfg.Profile{Faction: "elyos", Server: "SIEL"}, []string{"choice", "gs", "char"}},
-		{"rally, nothing saved", r, lfg.Profile{}, []string{"choice", "gs", "char", "faction", "server"}},
+		{"fitting profile", p, lfg.Profile{Faction: "elyos"}, []string{"choice", "cp", "char"}},
+		{"no faction saved", p, lfg.Profile{}, []string{"choice", "cp", "char", "faction"}},
+		{"alt of the other faction", p, lfg.Profile{Faction: "asmodian"}, []string{"choice", "cp", "char", "faction"}},
+		{"rally, fitting profile", r, lfg.Profile{Faction: "elyos", Server: "SIEL"}, []string{"choice", "cp", "char"}},
+		{"rally, nothing saved", r, lfg.Profile{}, []string{"choice", "cp", "char", "faction", "server"}},
 	} {
 		if got := ids(b.joinModal(c.post, c.prof, false, false, i18n.English)); !slices.Equal(got, c.want) {
 			t.Errorf("%s: join form asks %v, want %v", c.name, got, c.want)
@@ -290,7 +290,7 @@ func TestFactionAndServer(t *testing.T) {
 
 func TestCanJoinFollowsProfile(t *testing.T) {
 	b := testBot(t)
-	p := lfg.Post{ID: "p", LeaderID: "L", DungeonID: "krao-cave", LookingFor: []string{"healer"}, MinGS: 2600, Missing: 1,
+	p := lfg.Post{ID: "p", LeaderID: "L", DungeonID: "krao-cave", LookingFor: []string{"healer"}, MinCP: 2600, Missing: 1,
 		Status: lfg.StatusOpen}
 	for _, c := range []struct {
 		name   string
@@ -300,11 +300,11 @@ func TestCanJoinFollowsProfile(t *testing.T) {
 		want   bool
 	}{
 		{"no profile", "u", lfg.Profile{}, nil, true},
-		{"healer class", "u", lfg.Profile{ClassID: "cleric", GS: 2700}, nil, true},
+		{"healer class", "u", lfg.Profile{ClassID: "cleric", CP: 2700}, nil, true},
 		// A Chanter can heal, even if they saved DPS as their main role.
 		{"class with a fitting role", "u", lfg.Profile{ClassID: "chanter", RoleID: "dps"}, nil, true},
 		{"wrong class", "u", lfg.Profile{ClassID: "ranger"}, nil, false},
-		{"gear score too low", "u", lfg.Profile{ClassID: "cleric", GS: 2500}, nil, false},
+		{"Combat Power too low", "u", lfg.Profile{ClassID: "cleric", CP: 2500}, nil, false},
 		{"leader", "L", lfg.Profile{}, nil, false},
 		{"already on it", "u", lfg.Profile{}, func(p *lfg.Post) { p.Applicants = []lfg.Player{{UserID: "u"}} }, false},
 		{"full takes reserves", "u", lfg.Profile{}, func(p *lfg.Post) { p.Status = lfg.StatusFull }, true},
@@ -349,7 +349,7 @@ func TestFindPanel(t *testing.T) {
 	}
 	for _, l := range i18n.Langs {
 		for name, panel := range map[string]discordgo.MessageComponent{
-			"many":       b.findPanel(found, "g1", lfg.Profile{ClassID: "cleric", GS: 3000}, l),
+			"many":       b.findPanel(found, "g1", lfg.Profile{ClassID: "cleric", CP: 3000}, l),
 			"none":       b.findPanel(nil, "g1", lfg.Profile{}, l),
 			"no profile": b.findPanel(found[:1], "g2", lfg.Profile{}, l),
 		} {
@@ -369,7 +369,7 @@ func TestFindPanel(t *testing.T) {
 func TestAlerts(t *testing.T) {
 	b := storeBot(t)
 	p := lfg.Post{ID: "p", LeaderID: "L", LeaderName: "Lea", GuildID: "g1", DungeonID: "krao-cave", ModeID: "conquest-hard",
-		LookingFor: []string{"healer"}, MinGS: 2600, Missing: 2, Status: lfg.StatusOpen,
+		LookingFor: []string{"healer"}, MinCP: 2600, Missing: 2, Status: lfg.StatusOpen,
 		Messages: []lfg.MessageRef{{GuildID: "g1", ChannelID: "c1", MessageID: "m1"}}}
 	alert := lfg.Alert{UserID: "u", Dungeons: []string{"krao-cave", "draupnir"}, Choices: []string{"ranger|dps", "chanter|healer"}}
 
@@ -387,14 +387,14 @@ func TestAlerts(t *testing.T) {
 	if b.alertMatches(alert, other) {
 		t.Error("fire temple isn't among the alert's dungeons")
 	}
-	b.store.SetProfile(lfg.Profile{UserID: "u", ClassID: "chanter", RoleID: "healer", GS: 2500})
+	b.store.SetProfile(lfg.Profile{UserID: "u", ClassID: "chanter", RoleID: "healer", CP: 2500})
 	if b.alertMatches(alert, p) {
-		t.Error("the player's gear score is below the post's minimum")
+		t.Error("the player's Combat Power is below the post's minimum")
 	}
 
 	for _, l := range i18n.Langs {
 		for name, panel := range map[string]discordgo.MessageComponent{
-			"on":  b.alertPanel(lfg.Alert{Dungeons: []string{"krao-cave"}, Choices: alert.Choices}, lfg.Profile{GS: 3000}, l),
+			"on":  b.alertPanel(lfg.Alert{Dungeons: []string{"krao-cave"}, Choices: alert.Choices}, lfg.Profile{CP: 3000}, l),
 			"off": b.alertPanel(lfg.Alert{}, lfg.Profile{}, l),
 			"dm":  b.alertDM(busyPost(b), p.Messages[0], l),
 		} {
@@ -404,6 +404,11 @@ func TestAlerts(t *testing.T) {
 			}
 			checkSelects(t, panel)
 		}
+	}
+	// The game took its only dungeon out: no posts come for it anymore.
+	gone := jsonOf(t, b.alertPanel(lfg.Alert{Dungeons: []string{"corroded-decontamination-facility"}, Choices: alert.Choices}, lfg.Profile{}, i18n.English))
+	if !strings.Contains(gone, "Alerts are off") {
+		t.Errorf("alert for a dungeon that's gone:\n%s", gone)
 	}
 	on := jsonOf(t, b.alertPanel(lfg.Alert{Dungeons: []string{"krao-cave"}, Choices: []string{"chanter|healer"}}, lfg.Profile{}, i18n.English))
 	if !strings.Contains(on, "Alerts are on") || !strings.Contains(on, "Krao Cave") {
@@ -572,7 +577,7 @@ func TestNewDraftFaction(t *testing.T) {
 	}
 }
 
-// A character name and gear score saved in /profile show on the open runs
+// A character name and Combat Power saved in /profile show on the open runs
 // the player is on, but not on their alt's, nor on a run that ended.
 func TestProfileFollowsToRuns(t *testing.T) {
 	f := &fakeDiscord{}
@@ -588,30 +593,30 @@ func TestProfileFollowsToRuns(t *testing.T) {
 		}
 		return p
 	}
-	led := create(lfg.Post{LeaderID: "someone", LeaderChar: "Lunaria", LeaderGS: 3000, Missing: 2})
+	led := create(lfg.Post{LeaderID: "someone", LeaderChar: "Lunaria", LeaderCP: 3000, Missing: 2})
 	joined := create(lfg.Post{LeaderID: "L1", Missing: 2,
-		Accepted: []lfg.Player{{UserID: "someone", ClassID: "cleric", Char: "lunaria", GS: 3000}}})
+		Accepted: []lfg.Player{{UserID: "someone", ClassID: "cleric", Char: "lunaria", CP: 3000}}})
 	alt := create(lfg.Post{LeaderID: "L2", Missing: 2,
-		Applicants: []lfg.Player{{UserID: "someone", ClassID: "ranger", Char: "Shadow", GS: 2100}}})
+		Applicants: []lfg.Player{{UserID: "someone", ClassID: "ranger", Char: "Shadow", CP: 2100}}})
 	ended := create(lfg.Post{LeaderID: "L3", Missing: 2,
-		Accepted: []lfg.Player{{UserID: "someone", ClassID: "cleric", Char: "Lunaria", GS: 3000}}})
+		Accepted: []lfg.Player{{UserID: "someone", ClassID: "cleric", Char: "Lunaria", CP: 3000}}})
 	if _, err := b.store.UpdatePost(ended.ID, func(p *lfg.Post) error { return p.Close(lfg.StatusClosed, time.Now()) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.store.SetProfile(lfg.Profile{UserID: "someone", Char: "Lunaria", GS: 3000}); err != nil {
+	if err := b.store.SetProfile(lfg.Profile{UserID: "someone", Char: "Lunaria", CP: 3000}); err != nil {
 		t.Fatal(err)
 	}
 	b.store.AddMessages(joined.ID, []lfg.MessageRef{{GuildID: "g1", ChannelID: "c1", MessageID: "m-joined"}})
 	b.store.AddMessages(alt.ID, []lfg.MessageRef{{GuildID: "g1", ChannelID: "c1", MessageID: "m-alt"}})
 
-	submit := func(char, gs string) {
+	submit := func(char, cp string) {
 		t.Helper()
 		raw := fmt.Sprintf(`{"id":"9","application_id":"8","type":5,"token":"tok","guild_id":"g1","channel_id":"c1","locale":"cs",
 			"member":{"user":{"id":"someone","username":"someone"},"permissions":"0"},
 			"data":{"custom_id":%q,"components":[
 				{"type":1,"components":[{"type":4,"custom_id":"char","value":%q}]},
 				{"type":1,"components":[{"type":4,"custom_id":"server","value":""}]},
-				{"type":1,"components":[{"type":4,"custom_id":"gs","value":%q}]}]}}`, idProfileModal, char, gs)
+				{"type":1,"components":[{"type":4,"custom_id":"cp","value":%q}]}]}}`, idProfileModal, char, cp)
 		var ic discordgo.InteractionCreate
 		if err := json.Unmarshal([]byte(raw), &ic); err != nil {
 			t.Fatal(err)
@@ -625,24 +630,24 @@ func TestProfileFollowsToRuns(t *testing.T) {
 		p, _ := b.store.Post(id)
 		for _, pl := range p.People() {
 			if pl.UserID == "someone" {
-				return pl.Char, pl.GS
+				return pl.Char, pl.CP
 			}
 		}
 		return "", 0
 	}
 
-	// A better gear score, and the name fixed.
+	// A better Combat Power, and the name fixed.
 	submit("Lunária", "3150")
 	for name, id := range map[string]string{"led": led.ID, "joined": joined.ID} {
-		if char, gs := shows(id); char != "Lunária" || gs != 3150 {
-			t.Errorf("%s run shows %s %d", name, char, gs)
+		if char, cp := shows(id); char != "Lunária" || cp != 3150 {
+			t.Errorf("%s run shows %s %d", name, char, cp)
 		}
 	}
-	if char, gs := shows(alt.ID); char != "Shadow" || gs != 2100 {
-		t.Errorf("the alt's run shows %s %d", char, gs)
+	if char, cp := shows(alt.ID); char != "Shadow" || cp != 2100 {
+		t.Errorf("the alt's run shows %s %d", char, cp)
 	}
-	if char, gs := shows(ended.ID); char != "Lunaria" || gs != 3000 {
-		t.Errorf("the ended run shows %s %d", char, gs)
+	if char, cp := shows(ended.ID); char != "Lunaria" || cp != 3000 {
+		t.Errorf("the ended run shows %s %d", char, cp)
 	}
 	if !f.made("PATCH /channels/c1/messages/m-joined") || f.made("PATCH /channels/c1/messages/m-alt") {
 		t.Errorf("the changed run's card wasn't the one edited: %v", f.calls)
@@ -651,11 +656,11 @@ func TestProfileFollowsToRuns(t *testing.T) {
 	// Switching the profile to the alt it's already on a run with leaves
 	// the main's runs alone.
 	submit("Shadow", "2200")
-	if char, gs := shows(joined.ID); char != "Lunária" || gs != 3150 {
-		t.Errorf("the main's run shows %s %d after switching to the alt", char, gs)
+	if char, cp := shows(joined.ID); char != "Lunária" || cp != 3150 {
+		t.Errorf("the main's run shows %s %d after switching to the alt", char, cp)
 	}
-	if char, gs := shows(alt.ID); char != "Shadow" || gs != 2200 {
-		t.Errorf("the alt's run shows %s %d", char, gs)
+	if char, cp := shows(alt.ID); char != "Shadow" || cp != 2200 {
+		t.Errorf("the alt's run shows %s %d", char, cp)
 	}
 }
 

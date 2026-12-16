@@ -62,8 +62,8 @@ func TestPluralsAndNumbers(t *testing.T) {
 			t.Errorf("%s N(%d) = %q, want %q", c.l, c.n, got, c.want)
 		}
 	}
-	if English.GS(4500) != "4,500" || Czech.GS(4500) != "4"+nbsp+"500" || Czech.GS(800) != "800" {
-		t.Errorf("GS: %q %q", English.GS(4500), Czech.GS(4500))
+	if English.CP(180000) != "180,000" || Czech.CP(1250000) != "1"+nbsp+"250"+nbsp+"000" || Czech.CP(800) != "800" {
+		t.Errorf("CP: %q %q", English.CP(180000), Czech.CP(1250000))
 	}
 	if Parse("cs") != Czech || Parse("en-US") != English || Parse("de") != English || Parse("") != English {
 		t.Error("Parse")

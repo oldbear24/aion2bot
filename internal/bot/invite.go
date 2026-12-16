@@ -18,7 +18,7 @@ import (
 // under the post on the server they were invited on, and is added to the
 // threads on every server they're a member of. Once they join,
 // they are in the party straight away while it has room, whatever role and
-// class they bring and whatever the post asks for gear score; once it is
+// class they bring and whatever the post asks for Combat Power; once it is
 // full, they join as reserves. The leader can withdraw invitations until
 // then, and an invited player finds theirs in /lfg-mine.
 
