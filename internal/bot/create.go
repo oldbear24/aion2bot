@@ -361,6 +361,7 @@ func (b *Bot) postDraft(i *discordgo.Interaction, userID, name string, d draft) 
 		Faction:     b.knownFaction(d.Faction),
 		Server:      server,
 		RoleNeeds:   lfg.CleanNeeds(needs),
+		Groups:      b.game.DungeonOrUnknown(d.DungeonID).Groups,
 		StartAt:     d.StartAt,
 		Note:        d.Note,
 		Status:      lfg.StatusOpen,

@@ -75,6 +75,12 @@ const (
 	actReserveForm = "reserveform"
 	actRoles       = "roles"
 	actRolesForm   = "rolesform"
+	// The leader moves the party members between the groups the party
+	// splits into in the game. The menu of each group carries its number
+	// after the post's ID: ":<group>".
+	actGroups  = "groups"
+	actGroupTo = "groupto"
+	actRegroup = "regroup"
 )
 
 // The /lfg panel uses "lfgd:<field>", the /lfg-abyss panel "lfga:<field>".
@@ -407,15 +413,41 @@ func (b *Bot) rosterText(p lfg.Post, viewerGuildID string, leaderView bool, l i1
 }
 
 // rosterTextIn is rosterText in room characters instead of rosterBudget,
-// for a panel whose other texts need more than usual.
+// for a panel whose other texts need more than usual. The headings of the
+// lists and groups, and the counts of the players left out, take from that
+// room too, as the players listed give way to them.
 func (b *Bot) rosterTextIn(p lfg.Post, viewerGuildID string, leaderView bool, room int, l i18n.Lang) string {
-	list := func(players []lfg.Player) string {
-		return playerList(players, func(pl lfg.Player) string { return b.memberLine(p, pl, viewerGuildID, leaderView, l) }, &room, l)
+	return b.fitText(room, func(room int) string { return b.roster(p, viewerGuildID, leaderView, room, l) })
+}
+
+// fitText is a text that render writes with room characters for the lines
+// of its players, given less room until all of it, as shown, fits in
+// budget.
+func (b *Bot) fitText(budget int, render func(room int) string) string {
+	for room := budget; ; {
+		s := render(room)
+		over := b.shownLength(s) - budget
+		if over <= 0 || room <= 0 {
+			return s
+		}
+		room = max(0, room-over)
 	}
+}
+
+// roster is the roster with room characters for the players' lines.
+func (b *Bot) roster(p lfg.Post, viewerGuildID string, leaderView bool, room int, l i18n.Lang) string {
+	line := func(pl lfg.Player) string { return b.memberLine(p, pl, viewerGuildID, leaderView, l) }
+	list := func(players []lfg.Player) string { return playerList(players, line, &room, l) }
 
 	party := b.partyByRole(p)
 	var sb strings.Builder
-	sb.WriteString(l.T(textFor("roster.in_party", p.Rally), len(party)) + list(party) + "\n")
+	sb.WriteString(l.T(textFor("roster.in_party", p.Rally), len(party)))
+	if p.Groups > 0 {
+		sb.WriteString(b.groupLists(p, line, &room, l))
+	} else {
+		sb.WriteString(list(party))
+	}
+	sb.WriteString("\n")
 	if len(p.Applicants) > 0 {
 		sb.WriteString(l.T("roster.waiting", len(p.Applicants)) + list(p.Applicants) + "\n")
 	} else if p.Status == lfg.StatusOpen && len(p.Accepted) == 0 && len(p.Reserves) == 0 {
@@ -425,6 +457,52 @@ func (b *Bot) rosterTextIn(p lfg.Post, viewerGuildID string, leaderView bool, ro
 		sb.WriteString(l.T("roster.reserves", len(p.Reserves)) + list(p.Reserves))
 	}
 	return strings.TrimSpace(sb.String())
+}
+
+// groupLists is the party by group, by role in each: every group under a
+// line with its number and how full it is, "Group 1 · 4/5", and its members
+// as playerList writes them in room characters, which the lines take from
+// too.
+func (b *Bot) groupLists(p lfg.Post, line func(lfg.Player) string, room *int, l i18n.Lang) string {
+	// The store places the players without a group as it saves the post;
+	// a post that isn't saved yet shows them where they'll go.
+	p = p.Clone()
+	p.PlaceGroups()
+	party := b.partyByRole(p)
+	var sb strings.Builder
+	for g := 1; g <= p.Groups; g++ {
+		members := slices.DeleteFunc(slices.Clone(party), func(pl lfg.Player) bool { return pl.Group != g })
+		heading := "\n" + b.groupHeading(p, g, len(members), l)
+		*room = max(0, *room-utf8.RuneCountInString(heading))
+		sb.WriteString(heading + playerList(members, line, room, l))
+	}
+	return sb.String()
+}
+
+// groupHeading is "-# **Group 1** · 4/5": a group, and how many of the
+// players a party in the game takes it has. One with more than that is
+// marked.
+func (b *Bot) groupHeading(p lfg.Post, group, players int, l i18n.Lang) string {
+	size := b.groupSize(p)
+	s := l.T("roster.group", group, players, size)
+	if players > size {
+		s += " ⚠️"
+	}
+	return s
+}
+
+// groupSize is how many players each group of a post's party holds in the
+// game: its share of the party, rounded up. A party of a dungeon game.json
+// no longer has counts as it stands.
+func (b *Bot) groupSize(p lfg.Post) int {
+	if p.Groups <= 0 {
+		return 0
+	}
+	size := b.game.DungeonOrUnknown(p.DungeonID).PartySizeFor(p.ModeID)
+	if size <= 0 {
+		size = len(p.Party()) + p.Missing
+	}
+	return (size + p.Groups - 1) / p.Groups
 }
 
 // memberLine is one player on a post, as seen on viewerGuildID's copy:
@@ -927,15 +1005,66 @@ func (b *Bot) manageView(p lfg.Post, done string, invites []discordgo.MessageCom
 			discordgo.Button{CustomID: customID(actMore, p.ID), Label: l.T("manage.more"),
 				Style: discordgo.SecondaryButton, Disabled: p.Missing >= dungeon.MaxMissing(p.ModeID, b.game.MaxMissing)},
 		}},
-		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+		discordgo.ActionsRow{Components: slices.Concat(b.groupsButton(p, l), []discordgo.MessageComponent{
 			copyButton,
 			discordgo.Button{CustomID: customID(actClose, p.ID), Label: l.T("manage.close"), Style: discordgo.SecondaryButton,
 				Emoji: emoji("🔒")},
 			deleteButton,
-		}},
+		})},
 		text(l.T("manage.footer")),
 	)
 	return container(statusColor(p.Status), comps...)
+}
+
+// groupsButton opens the panel that moves the party members between the
+// groups, on a post whose party splits into them.
+func (b *Bot) groupsButton(p lfg.Post, l i18n.Lang) []discordgo.MessageComponent {
+	if p.Groups <= 0 {
+		return nil
+	}
+	return []discordgo.MessageComponent{discordgo.Button{CustomID: customID(actGroups, p.ID), Label: l.T("manage.groups"),
+		Style: discordgo.SecondaryButton, Emoji: emoji("🔀")}}
+}
+
+// groupsPanel lets the leader move the party members between the groups
+// the party splits into in the game. Each group has a menu of the players
+// who aren't in it, which moves those picked there; a swap is two moves.
+// The button splits the party afresh, by role. done says what the leader
+// just did.
+func (b *Bot) groupsPanel(p lfg.Post, done string, l i18n.Lang) discordgo.MessageComponent {
+	dungeon := b.game.DungeonOrUnknown(p.DungeonID)
+	comps := []discordgo.MessageComponent{text(l.T("groups.title", escape(dungeon.Name)) + l.T("groups.help", b.groupSize(p)))}
+	if done != "" {
+		comps = append(comps, text(done))
+	}
+	line := func(pl lfg.Player) string { return b.memberLine(p, pl, "", true, l) }
+	comps = append(comps, divider(), text(b.fitText(rosterBudget, func(room int) string {
+		return strings.TrimSpace(b.groupLists(p, line, &room, l))
+	})))
+
+	back := discordgo.Button{CustomID: customID(actPanel, p.ID), Label: l.T("move.back"), Style: discordgo.SecondaryButton}
+	if !p.Active() || p.Groups <= 0 {
+		return container(statusColor(p.Status), append(comps, discordgo.ActionsRow{Components: []discordgo.MessageComponent{back}})...)
+	}
+	placed := p.Clone()
+	placed.PlaceGroups()
+	party := b.partyByRole(placed)
+	for g := 1; g <= placed.Groups; g++ {
+		others := slices.DeleteFunc(slices.Clone(party), func(pl lfg.Player) bool { return pl.Group == g })
+		if len(others) == 0 {
+			continue
+		}
+		opts := b.playerOptions(placed, others, l)
+		for n := range opts {
+			opts[n].Description = truncate(l.T("groups.in", others[n].Group)+" · "+opts[n].Description, 100)
+		}
+		comps = append(comps, selectRow(customID(actGroupTo, p.ID+":"+strconv.Itoa(g)), l.T("groups.move_ph", g), len(opts), opts))
+	}
+	return container(statusColor(p.Status), append(comps, discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+		discordgo.Button{CustomID: customID(actRegroup, p.ID), Label: l.T("groups.balance"), Style: discordgo.PrimaryButton,
+			Emoji: emoji("⚖️")},
+		back,
+	}})...)
 }
 
 // rallyControls are the leader's controls for an open rally: remove

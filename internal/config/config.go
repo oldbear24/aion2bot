@@ -19,6 +19,10 @@ const AnyID = "any"
 // Discord string selects hold at most 25 options.
 const maxSelectOptions = 25
 
+// MaxGroups is the most groups a party splits into: the leader's panel has a
+// menu for each.
+const MaxGroups = 5
+
 type Dungeon struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
@@ -29,6 +33,10 @@ type Dungeon struct {
 	Description string `json:"description,omitempty"`
 	// PartySize caps how many players a post for this dungeon can be missing.
 	PartySize int `json:"party_size,omitempty"`
+	// Groups is how many groups the party splits into in the game, like the
+	// two parties of five of a raid for ten; zero or missing for none. The
+	// leader moves the players between them.
+	Groups int `json:"groups,omitempty"`
 	// Modes are the difficulties offered for this dungeon, easiest first.
 	// For an Abyss event they are its zones.
 	Modes []Mode `json:"modes,omitempty"`
@@ -180,6 +188,9 @@ func (g *Game) validate() error {
 		if d.PartySize != 0 || slices.ContainsFunc(d.Modes, func(m Mode) bool { return m.PartySize != 0 }) {
 			return fmt.Errorf("abyss event %q: no party_size, the leader picks the group size of each post", d.ID)
 		}
+		if d.Groups != 0 {
+			return fmt.Errorf("abyss event %q: no groups, a rally doesn't split into them", d.ID)
+		}
 	}
 	for _, d := range g.Dungeons {
 		if err := checkEntry("dungeon", d.ID, d.Name, seen); err != nil {
@@ -199,6 +210,9 @@ func (g *Game) validate() error {
 			if m.PartySize == 1 || m.PartySize < 0 || m.CP < 0 {
 				return fmt.Errorf("dungeon %q mode %q: party_size must be at least 2 and cp not negative", d.ID, m.ID)
 			}
+		}
+		if err := d.checkGroups(); err != nil {
+			return err
 		}
 	}
 	if len(g.Factions) == 1 || len(g.Factions) > maxSelectOptions {
@@ -307,6 +321,28 @@ func (d Dungeon) PartySizeFor(modeID string) int {
 		return m.PartySize
 	}
 	return d.PartySize
+}
+
+// checkGroups checks that a dungeon that splits its party into groups has
+// two to MaxGroups of them, and a party size in every mode with room for a
+// player in each.
+func (d Dungeon) checkGroups() error {
+	if d.Groups == 0 {
+		return nil
+	}
+	if d.Groups < 2 || d.Groups > MaxGroups {
+		return fmt.Errorf("dungeon %q: groups must be between 2 and %d, or none", d.ID, MaxGroups)
+	}
+	sizes := []int{d.PartySize}
+	for _, m := range d.Modes {
+		sizes = append(sizes, d.PartySizeFor(m.ID))
+	}
+	for _, size := range sizes {
+		if size < d.Groups {
+			return fmt.Errorf("dungeon %q: a party splits into %d groups, so it needs a party_size of at least that", d.ID, d.Groups)
+		}
+	}
+	return nil
 }
 
 // MaxMissing is the most players a party for this dungeon and mode can be
