@@ -77,3 +77,39 @@ func TestAbyssEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestGroups(t *testing.T) {
+	g, err := LoadGame("../../game.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ludra, _ := g.Dungeon("abyssal-forge-ludra")
+	krao, _ := g.Dungeon("krao-cave")
+	if ludra.Groups != 2 || krao.Groups != 0 {
+		t.Errorf("Ludra splits into %d groups, Krao Cave into %d", ludra.Groups, krao.Groups)
+	}
+
+	for _, c := range []struct {
+		name string
+		edit func(g *Game)
+		want string
+	}{
+		{"one group", func(g *Game) { g.Dungeons[0].Groups = 1 }, "between 2 and"},
+		{"too many", func(g *Game) { g.Dungeons[0].Groups = MaxGroups + 1 }, "between 2 and"},
+		{"no party size", func(g *Game) { g.Dungeons[0].PartySize, g.Dungeons[0].Groups = 0, 2 }, "party_size of at least"},
+		{"small mode", func(g *Game) {
+			g.Dungeons[0].Groups = 3
+			g.Dungeons[0].Modes = append([]Mode(nil), g.Dungeons[0].Modes...)
+			g.Dungeons[0].Modes[0].PartySize = 2
+		}, "party_size of at least"},
+		{"rally", func(g *Game) { g.Abyss[0].Groups = 2 }, "no groups"},
+	} {
+		bad := *g
+		bad.Dungeons = append([]Dungeon(nil), g.Dungeons...)
+		bad.Abyss = append([]Dungeon(nil), g.Abyss...)
+		c.edit(&bad)
+		if err := bad.validate(); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

@@ -145,6 +145,7 @@ func (b *Bot) Start() error {
 		b.s.Close()
 		return err
 	}
+	b.syncGroups()
 	// Bring every card still shown up to date with this version's layout,
 	// the ended ones too: their Manage button is how the leader reopens them.
 	for _, p := range b.store.ShownPosts() {
@@ -156,6 +157,28 @@ func (b *Bot) Start() error {
 	go b.every(maintenanceEvery, b.cleanUp)
 	go b.watchGateway()
 	return nil
+}
+
+// syncGroups splits the parties of the open posts into the groups game.json
+// has for their dungeons now, which may have changed since they were posted
+// (and posts from before groups have none): their players get a group each,
+// or lose it, and the cards follow.
+func (b *Bot) syncGroups() {
+	for _, p := range b.store.ActivePosts() {
+		groups := 0
+		if !p.Rally {
+			groups = b.game.DungeonOrUnknown(p.DungeonID).Groups
+		}
+		if groups == p.Groups {
+			continue
+		}
+		if _, err := b.store.UpdatePost(p.ID, func(p *lfg.Post) error {
+			p.Groups = groups
+			return nil
+		}); err != nil {
+			log.Printf("split the party of %s into %d groups: %v", p.ID, groups, err)
+		}
+	}
 }
 
 func (b *Bot) Stop() {

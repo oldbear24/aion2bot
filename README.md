@@ -84,6 +84,14 @@ It uses Discord's new components:
      freeing the slot for a reserve as when anyone leaves. The new leader gets **Manage**, is pinged in the thread, and the thread names follow.
      The post now belongs to the server the new leader joined from. They need room under `max_runs_per_leader`.
      The leader's **Leave** button points them here.
+   - **Groups** (🔀), on a dungeon whose party splits into groups in the game (`groups` in `game.json`, like Ludra's two parties of five),
+     moves the party members between them. The card and **Manage** list the party by group, `Group 1 · 4/5`, each by role.
+     Players get a group as they get into the party: one with room that has the fewest players of their role, then the fewest players,
+     so each group gets its tanks and healers. A reserve who moves up takes the group of the player who left, and a handover keeps everyone in theirs.
+     The **Groups** panel has a menu for each group, offering the players in the others: picking them moves them there, the leader too.
+     A swap is two moves; in between a group can hold more than a party in the game takes, and it's marked ⚠️ until someone moves out.
+     **Split by role** splits the party afresh, the rarest roles first, so the tanks and healers are spread evenly.
+     On start, the bot splits the open posts into the groups `game.json` has for their dungeon now.
    - **Change dungeon** (🗺️) takes the post to another dungeon or difficulty with everyone on it: the party, the players waiting and the reserves.
      The players found outside the bot stay too, so the party fills as many slots as before; a party that doesn't fit the new size can't move there.
      The cards and the thread names follow, and the threads get a note.
@@ -250,7 +258,10 @@ and creates a GitHub release. CI tests every push and pull request. Details are 
         { "id": "conquest", "name": "Conquest", "cp": 40000 },   // the Combat Power the game asks for, optional
         { "id": "conquest-hard", "name": "Conquest [Hard]", "cp": 120000 }
         // a mode can set its own "party_size" if it differs from the dungeon's
-      ] }
+      ] },
+    { "id": "abyssal-forge-ludra", "name": "Abyssal Forge: Ludra", "party_size": 10,
+      "groups": 2,                              // the party splits into 2 groups of 5 in the game, optional (2–5)
+      "modes": [ { "id": "conquest", "name": "Normal" } ] }
   ],
   "abyss": [                  // Abyss events and invasions for /lfg-abyss, optional
     { "id": "artifact-siege", "name": "Artifact Siege", "emoji": "🏰", "description": "Abyss siege",
@@ -279,7 +290,7 @@ before it lets a party in, and `cp` is what it asks for each mode, shown as a hi
   Krao Cave, Draupnir, Urugugu Canyon, Fire Temple, Vakron Sky Island, Ferocious Horn Den: Exploration / Conquest (up to CP 80,000) / Conquest [Hard] (CP 120,000).
 - **Transcendence (5 players):** Submerged Life Temple, Stages 1–3 (CP 180,000 / 210,000 / 240,000; the preview has Stage 3 opening later than the rest). Deus Research Base, Shattered Arkanis, Stages 1–2 (CP 60,000 / 100,000).
 - **Subjugation (4 players):** Dredgion Depot. Easy / Normal / Hard. Its CP isn't in the official notes, so it's left out.
-- **Sanctuary raid (10 players):** Abyssal Forge: Ludra. Normal / Hard / Easy. It checks CP too, but how much isn't in the official notes either.
+- **Sanctuary raid (10 players):** Abyssal Forge: Ludra. Normal / Hard / Easy, in two groups of five. It checks CP too, but how much isn't in the official notes either.
 
 Content that isn't open yet and whose CP may still change is left out; add it when it opens on global. The Season 2 preview plans Hall of Illusion for 13 January, Azure Breath Island for 20 January,
 the Chalice of Muspel raid (10 players) for 27 January and Mirror of Scarlet Desire for 3 February 2027. The Corroded Decontamination Facility event raid ended on 16 December.

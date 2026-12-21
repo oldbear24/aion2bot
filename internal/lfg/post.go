@@ -43,6 +43,7 @@ var (
 	ErrTooManyInvites = errors.New("too many open invitations")
 	ErrRally          = errors.New("a rally needs no roles")
 	ErrNeedsTooMany   = errors.New("the roles needed take more players than the party misses")
+	ErrNoGroups       = errors.New("the party doesn't split into groups")
 )
 
 // GuildConfig is where a server wants LFG posts delivered.
@@ -65,6 +66,10 @@ type Player struct {
 	GuildName string `json:"guild_name,omitempty"`
 	// Char is the player's in-game character name, for the invite.
 	Char string `json:"char,omitempty"`
+	// Group is the party member's group, counted from one, on a post whose
+	// party splits into groups; zero otherwise, and for the players waiting
+	// and the reserves.
+	Group int `json:"group,omitempty"`
 }
 
 // MessageRef is one copy of a post in one server's LFG channel.
@@ -207,6 +212,14 @@ type Post struct {
 	// if their class fills one, or else joins as a reserve (see Fit).
 	// Rallies have none.
 	RoleNeeds map[string]int `json:"role_needs,omitempty"`
+	// Groups is how many groups the party splits into in the game, like the
+	// two parties of a raid; zero when it doesn't. Every party member is in
+	// one of them (see PlaceGroups), and the leader moves them between them.
+	// Rallies have none.
+	Groups int `json:"groups,omitempty"`
+	// LeaderGroup is the leader's group, as Player.Group is a party
+	// member's.
+	LeaderGroup int `json:"leader_group,omitempty"`
 }
 
 // Roles is what a post needs to know about the classes for the roles it
@@ -281,7 +294,7 @@ func (p *Post) Party() []Player { return slices.Concat([]Player{p.Leader()}, p.A
 // Leader is the post's leader as a player.
 func (p *Post) Leader() Player {
 	return Player{UserID: p.LeaderID, Name: p.LeaderName, ClassID: p.LeaderClass, RoleID: p.LeaderRole, CP: p.LeaderCP,
-		GuildID: p.GuildID, GuildName: p.GuildName, Char: p.LeaderChar}
+		GuildID: p.GuildID, GuildName: p.GuildName, Char: p.LeaderChar, Group: p.LeaderGroup}
 }
 
 // ShowCharacter puts a player's character name and Combat Power on the post,
@@ -503,8 +516,8 @@ type Removal struct {
 }
 
 // Remove drops a player from the post. An accepted player's slot goes to
-// the first reserve with the same role, or in a rally to the first
-// reserve; without one, it opens again.
+// the first reserve with the same role, who takes their group too, or in a
+// rally to the first reserve; without one, it opens again.
 func (p *Post) Remove(userID string) (Removal, bool) {
 	reserve := p.IsReserve(userID)
 	if pl, ok := p.takeWaiting(userID); ok {
@@ -518,6 +531,7 @@ func (p *Post) Remove(userID string) (Removal, bool) {
 	p.Accepted = slices.Delete(p.Accepted, i, i+1)
 	if j := slices.IndexFunc(p.Reserves, func(res Player) bool { return p.Rally || res.RoleID == r.Player.RoleID }); j >= 0 {
 		promoted := p.Reserves[j]
+		promoted.Group = r.Player.Group
 		p.Reserves = slices.Delete(p.Reserves, j, j+1)
 		p.Accepted = append(p.Accepted, promoted)
 		r.Promoted = &promoted
@@ -719,9 +733,9 @@ func (p *Post) SetServer(server string) error {
 
 // HandOver makes a party member the leader. The old leader takes their
 // place in the party when they stay; otherwise they leave it, and their
-// slot goes to a reserve or opens again, as when any player leaves. The
-// post now belongs to the new leader's Discord server, the one they
-// joined from.
+// slot goes to a reserve or opens again, as when any player leaves. Both
+// keep their groups. The post now belongs to the new leader's Discord
+// server, the one they joined from.
 func (p *Post) HandOver(userID string, stay bool) (Removal, error) {
 	if !p.Active() {
 		return Removal{}, ErrNotOpen
@@ -734,6 +748,7 @@ func (p *Post) HandOver(userID string, stay bool) (Removal, error) {
 	p.Accepted[i] = old
 	p.LeaderID, p.LeaderName, p.LeaderChar = next.UserID, next.Name, next.Char
 	p.LeaderClass, p.LeaderRole, p.LeaderCP = next.ClassID, next.RoleID, next.CP
+	p.LeaderGroup = next.Group
 	if next.GuildID != "" {
 		p.GuildID, p.GuildName = next.GuildID, next.GuildName
 	}

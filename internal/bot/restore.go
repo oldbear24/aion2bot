@@ -45,6 +45,9 @@ var (
 		"(?: · `([^`]*)`)?(?: — (.+?))?(?: · (?:GS [\\d,.\\x{a0} ]+|CP ([\\d,.\\x{a0} ]+)))?(?: · \\*(.+)\\*)?$")
 	// One role of what roleNeedsLine writes: "🟩 Healer 1/2".
 	cardNeed = regexp.MustCompile(`^(.+) \d+/(\d+)$`)
+	// What groupHeading writes over the members of a group: "-# **Group 2** ·
+	// 4/5", in any language.
+	cardGroup = regexp.MustCompile(`^-# \*\*[^*]*?(\d+)\*\* · \d+/\d+`)
 )
 
 // cardRead is what a card says about its post. Its people have an ID where
@@ -365,11 +368,18 @@ func (b *Bot) readRoleNeeds(info string) map[string]int {
 }
 
 // readRoster reads the sections of rosterText. Their headings differ between
-// languages, but not their icons.
+// languages, but not their icons. The party's groups follow the number on
+// theirs.
 func (b *Bot) readRoster(roster string, r *cardRead) {
 	list := &r.post.Accepted
+	group := 0
 	for _, line := range strings.Split(roster, "\n") {
+		if m := cardGroup.FindStringSubmatch(line); m != nil {
+			group, _ = strconv.Atoi(m[1])
+			continue
+		}
 		if strings.HasPrefix(line, "**") {
+			group = 0
 			switch {
 			case strings.Contains(line, "ui_waiting") || strings.Contains(line, "⏳"):
 				list = &r.post.Applicants
@@ -383,7 +393,11 @@ func (b *Bot) readRoster(roster string, r *cardRead) {
 			}
 			continue
 		}
-		if pl, leader, ok := b.readMember(line); leader {
+		pl, leader, ok := b.readMember(line)
+		if list == &r.post.Accepted {
+			pl.Group = group
+		}
+		if leader {
 			r.leader = pl
 		} else if ok {
 			*list = append(*list, pl)
@@ -541,6 +555,9 @@ func (b *Bot) restoredPost(r cardRead, messageID, guildID string, now time.Time)
 	p.LeaderID, p.LeaderName, p.LeaderChar = r.leader.UserID, r.leader.Name, r.leader.Char
 	p.LeaderClass, p.LeaderRole, p.LeaderCP = r.leader.ClassID, r.leader.RoleID, r.leader.CP
 	p.GuildID, p.GuildName = r.leader.GuildID, r.leader.GuildName
+	// The groups are those of the dungeon now; the players keep the ones
+	// the card shows where it has them, and the others get one.
+	p.Groups, p.LeaderGroup = b.game.DungeonOrUnknown(p.DungeonID).Groups, r.leader.Group
 	if p.GuildID == "" {
 		p.GuildID, p.GuildName = guildID, b.guildName(guildID)
 	}

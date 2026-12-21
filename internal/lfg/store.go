@@ -188,7 +188,7 @@ var postColumns = []string{
 	"id", "leader_id", "leader_name", "guild_id", "guild_name", "dungeon_id", "mode_id", "min_gs", "looking_for",
 	"missing", "start", "note", "status", "created_at", "expires_at", "closed_at", "revision", "pinged", "start_at",
 	"leader_char", "filled_at", "reminded", "leader_class", "leader_role", "leader_gs", "rally", "size",
-	"faction", "server", "hidden", "invites", "archived", "invited", "role_needs",
+	"faction", "server", "hidden", "invites", "archived", "invited", "role_needs", "party_groups", "leader_group",
 }
 
 var (
@@ -280,6 +280,9 @@ var migrations = []string{
 	`UPDATE players SET gs = 0 WHERE gs < 10000`,
 	`UPDATE posts SET min_gs = 0 WHERE min_gs < 10000`,
 	`UPDATE posts SET leader_gs = 0 WHERE leader_gs < 10000`,
+	`ALTER TABLE posts ADD COLUMN party_groups INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE posts ADD COLUMN leader_group INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE players ADD COLUMN party_group INTEGER NOT NULL DEFAULT 0`,
 }
 
 var addColumn = regexp.MustCompile(`^ALTER TABLE (\w+) ADD COLUMN (\w+) `)
@@ -1075,7 +1078,7 @@ func loadPost(q querier, id string) (*Post, error) {
 		&p.ID, &p.LeaderID, &p.LeaderName, &p.GuildID, &p.GuildName, &p.DungeonID, &p.ModeID, &p.MinCP, &lookingFor,
 		&p.Missing, &p.Start, &p.Note, &p.Status, &created, &expires, &closed, &p.Revision, &pinged, &startAt,
 		&p.LeaderChar, &filled, &p.Reminded, &p.LeaderClass, &p.LeaderRole, &p.LeaderCP, &p.Rally, &p.Size,
-		&p.Faction, &p.Server, &hidden, &invites, &p.Archived, &invited, &roleNeeds)
+		&p.Faction, &p.Server, &hidden, &invites, &p.Archived, &invited, &roleNeeds, &p.Groups, &p.LeaderGroup)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1104,7 +1107,7 @@ func loadPost(q querier, id string) (*Post, error) {
 	p.CreatedAt, p.ExpiresAt, p.ClosedAt = fromMillis(created), fromMillis(expires), fromMillis(closed)
 	p.StartAt, p.FilledAt = fromMillis(startAt), fromMillis(filled)
 
-	rows, err := q.Query(`SELECT user_id, name, class_id, role_id, gs, guild_id, guild_name, char_name, accepted, reserve
+	rows, err := q.Query(`SELECT user_id, name, class_id, role_id, gs, guild_id, guild_name, char_name, party_group, accepted, reserve
 		FROM players WHERE post_id = ? ORDER BY position`, id)
 	if err != nil {
 		return nil, err
@@ -1114,7 +1117,7 @@ func loadPost(q querier, id string) (*Post, error) {
 		var pl Player
 		var accepted, reserve bool
 		if err := rows.Scan(&pl.UserID, &pl.Name, &pl.ClassID, &pl.RoleID, &pl.CP, &pl.GuildID, &pl.GuildName, &pl.Char,
-			&accepted, &reserve); err != nil {
+			&pl.Group, &accepted, &reserve); err != nil {
 			return nil, err
 		}
 		switch {
@@ -1147,8 +1150,9 @@ func loadPost(q querier, id string) (*Post, error) {
 }
 
 // writePost saves the post row and its players; message refs are kept as
-// they are.
+// they are. Party members without a group get one first (see PlaceGroups).
 func writePost(tx *sql.Tx, p *Post) error {
+	p.PlaceGroups()
 	lookingFor, err := json.Marshal(p.LookingFor)
 	if err != nil {
 		return err
@@ -1182,7 +1186,7 @@ func writePost(tx *sql.Tx, p *Post) error {
 		p.Missing, p.Start, p.Note, p.Status, millis(p.CreatedAt), millis(p.ExpiresAt), millis(p.ClosedAt), p.Revision,
 		string(pinged), millis(p.StartAt), p.LeaderChar, millis(p.FilledAt), p.Reminded, p.LeaderClass, p.LeaderRole,
 		p.LeaderCP, p.Rally, p.Size, p.Faction, p.Server, string(hidden), string(invites), p.Archived, string(invited),
-		string(roleNeeds))
+		string(roleNeeds), p.Groups, p.LeaderGroup)
 	if err != nil {
 		return err
 	}
@@ -1197,9 +1201,9 @@ func writePost(tx *sql.Tx, p *Post) error {
 		for _, pl := range group.players {
 			position++
 			_, err := tx.Exec(`INSERT INTO players (post_id, user_id, name, class_id, role_id, gs, guild_id, guild_name, char_name,
-				accepted, reserve, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				party_group, accepted, reserve, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				p.ID, pl.UserID, pl.Name, pl.ClassID, pl.RoleID, pl.CP, pl.GuildID, pl.GuildName, pl.Char,
-				group.accepted, group.reserve, position)
+				pl.Group, group.accepted, group.reserve, position)
 			if err != nil {
 				return err
 			}

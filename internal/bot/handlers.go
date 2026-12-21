@@ -135,6 +135,16 @@ func (b *Bot) onComponent(i *discordgo.Interaction, action, postID string, value
 	case actMoveYes:
 		dungeonID, modeID, _ := strings.Cut(pick, ":")
 		return b.onMove(i, p, dungeonID, modeID)
+	case actGroups:
+		if !p.Active() || p.Groups <= 0 {
+			return b.update(i, b.managePanel(p, l))
+		}
+		return b.update(i, b.groupsPanel(p, "", l))
+	case actGroupTo:
+		group, _ := strconv.Atoi(pick)
+		return b.onGroupTo(i, p.ID, group, values)
+	case actRegroup:
+		return b.onRegroup(i, p.ID)
 	case actDelete:
 		return b.update(i, b.confirmDelete(p, acc != accessLeader, l))
 	case actDeleteYes:
@@ -781,7 +791,13 @@ func (b *Bot) onMove(i *discordgo.Interaction, before lfg.Post, dungeonID, modeI
 	}
 	p, err := b.leaderChange(i, before.ID, func(p *lfg.Post) error {
 		fromSize := b.game.DungeonOrUnknown(p.DungeonID).PartySizeFor(p.ModeID)
-		return p.Move(to.ID, modeID, fromSize, to.PartySizeFor(modeID), to.MaxMissing(modeID, b.game.MaxMissing))
+		if err := p.Move(to.ID, modeID, fromSize, to.PartySizeFor(modeID), to.MaxMissing(modeID, b.game.MaxMissing)); err != nil {
+			return err
+		}
+		// The party splits into the new dungeon's groups. Its players
+		// keep theirs where the new dungeon has them too.
+		p.Groups = to.Groups
+		return nil
 	})
 	// Nothing moved: the party didn't fit, or the post is gone.
 	if p.ID == "" || p.DungeonID == before.DungeonID && p.ModeID == before.ModeID {
@@ -793,6 +809,54 @@ func (b *Bot) onMove(i *discordgo.Interaction, before lfg.Post, dungeonID, modeI
 		return b.moveNote(before, p, guildID, l)
 	})
 	return err
+}
+
+// onGroupTo moves party members into a group, from the groups panel, and
+// redraws it, saying who moved and whether the group now has more players
+// than a party in the game takes.
+func (b *Bot) onGroupTo(i *discordgo.Interaction, postID string, group int, userIDs []string) error {
+	l := lang(i)
+	var moved []lfg.Player
+	p, err := b.store.UpdatePost(postID, func(p *lfg.Post) error {
+		var err error
+		moved, err = p.MoveToGroup(userIDs, group)
+		return err
+	})
+	switch {
+	case errors.Is(err, lfg.ErrNotFound):
+		return b.update(i, notice(colorClosed, errorText(err, l)))
+	case err != nil:
+		// The post ended, or no longer splits into groups.
+		return b.update(i, b.managePanel(p, l))
+	}
+	b.scheduleSync(p.ID)
+	done := l.T("groups.stayed", group)
+	if len(moved) > 0 {
+		names := make([]string, 0, len(moved))
+		for _, pl := range moved {
+			names = append(names, "**"+escape(pl.Name)+"**")
+		}
+		done = l.T("groups.moved", group, strings.Join(names, ", "))
+	}
+	if n, size := len(p.Group(group)), b.groupSize(p); n > size {
+		done += "\n" + l.T("groups.over", group, l.N(n, "n.player"), size)
+	}
+	return b.update(i, b.groupsPanel(p, done, l))
+}
+
+// onRegroup splits the party into its groups afresh, by role, from the
+// groups panel.
+func (b *Bot) onRegroup(i *discordgo.Interaction, postID string) error {
+	l := lang(i)
+	p, err := b.store.UpdatePost(postID, func(p *lfg.Post) error { return p.Regroup() })
+	switch {
+	case errors.Is(err, lfg.ErrNotFound):
+		return b.update(i, notice(colorClosed, errorText(err, l)))
+	case err != nil:
+		return b.update(i, b.managePanel(p, l))
+	}
+	b.scheduleSync(p.ID)
+	return b.update(i, b.groupsPanel(p, l.T("groups.balanced"), l))
 }
 
 // onSize gives a rally a new group size from the manage panel. Reserves
